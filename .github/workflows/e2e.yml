@@ -517,7 +517,7 @@ jobs:
           path: ${{ runner.temp }}/otterdog-e2e-artifacts
           if-no-files-found: ignore
           retention-days: 7
-      - name: Publish the results digest (the notice the nightly dashboard reads)
+      - name: Publish the results digest and timings (the notices the nightly dashboard reads)
         id: digest
         if: always() && steps.install.outcome == 'success'
         # best effort: the dashboard shows the job's conclusion without it

@@ -151,3 +151,97 @@
   color: var(--e2e-run);
   background: var(--e2e-run-bg);
 }
+
+/* The timeline of a run: one row per session job, its bar placed on the time axis of the run (left and width in
+   percent, set by nightly.js), hour marks aligned on UTC. Narrow screens scroll it inside its wrapper. */
+.e2e-nightly__gantt {
+  min-width: 36rem;
+  margin: 0.4rem 0 1rem;
+  /* the scroll wrapper of the theme has negative side margins: its tables get this padding back too */
+  padding: 0 0.8rem;
+  font-size: 0.7rem;
+}
+
+.e2e-nightly__gantt-row {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+
+.e2e-nightly__gantt-label {
+  flex: 0 0 10rem;
+  padding-right: 0.5rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.e2e-nightly__gantt-track {
+  position: relative;
+  flex: 1 1 auto;
+  align-self: stretch;
+}
+
+.e2e-nightly__gantt-axis {
+  min-height: 1.2rem;
+  border-bottom: 1px solid var(--md-default-fg-color--lighter);
+  color: var(--md-default-fg-color--light);
+}
+
+.e2e-nightly__gantt-tick {
+  position: absolute;
+  bottom: 0.1rem;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.e2e-nightly__gantt-grid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--md-default-fg-color--lightest);
+}
+
+.md-typeset .e2e-nightly__gantt-bar {
+  position: absolute;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  display: flex;
+  align-items: center;
+  color: var(--md-default-fg-color);
+  text-decoration: none;
+  background: var(--e2e-off-bg);
+  border-left: 3px solid var(--e2e-off);
+  border-radius: 0.15rem;
+}
+
+.md-typeset .e2e-nightly__gantt-bar--end {
+  justify-content: flex-end;
+}
+
+.md-typeset .e2e-nightly__gantt-bar--success {
+  background: color-mix(in srgb, var(--e2e-ok) 30%, transparent);
+  border-left-color: var(--e2e-ok);
+}
+
+.md-typeset .e2e-nightly__gantt-bar--failure {
+  background: color-mix(in srgb, var(--e2e-ko) 30%, transparent);
+  border-left-color: var(--e2e-ko);
+}
+
+.md-typeset .e2e-nightly__gantt-bar--running {
+  background: color-mix(in srgb, var(--e2e-run) 30%, transparent);
+  border-left-color: var(--e2e-run);
+  animation: e2e-nightly-pulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset .e2e-nightly__gantt-bar--running {
+    animation: none;
+  }
+}
+
+.e2e-nightly__gantt-text {
+  padding: 0 0.3rem;
+  white-space: nowrap;
+}

@@ -5,12 +5,15 @@
 //
 // A cell is one lane (release:latest, branch:main vs release:latest, web-UI tier release:latest) on one shard. A
 // finished session job carries the annotation "otterdog-acceptance results" (src/otterdog_acceptance/digest.py): its
-// counts, SUT and failed node ids. Every string from the API or the history is rendered as text, never as HTML.
+// counts, SUT and failed node ids, and the "otterdog-acceptance timings" ones (the time of each tier). The timeline
+// draws the sessions of a run on one time axis, the history their typical durations. Every string from the API or
+// the history is rendered as text, never as HTML.
 (function () {
   "use strict";
 
   const API = "https://api.github.com";
   const NOTICE_TITLE = "otterdog-acceptance results";
+  const TIMINGS_TITLE = "otterdog-acceptance timings";
   const COUNTED = ["passed", "failed", "error", "skipped", "xfailed", "xpassed"];
   const PROBLEM_OUTCOMES = ["failed", "error", "xpassed"];
   const LANES = ["release:latest", "branch:main vs release:latest", "web-UI tier release:latest"];
@@ -23,6 +26,10 @@
     /^(\d+) passed, (\d+) failed, (\d+) errors, (\d+) skipped, (\d+) xfailed, (\d+) xpassed$/;
   const KB_RE = /^KB-\d{1,5}$/;
   const SEPARATOR = " · ";
+  const MINUTE = 60 * 1000;
+  const TICK_STEPS = [15, 30, 60, 120, 180, 240, 360, 720].map((minutes) => minutes * MINUTE);
+  const MAX_TICKS = 8;
+  const DONE = ["success", "failure"]; // the sessions whose duration counts
   let timer = null; // the polling of the page shown (navigation.instant keeps this script across pages)
 
   // --- parsing (shared with docs_nightly.py, checked by tests/unit/test_nightly_js.py) -----------------------------
@@ -74,6 +81,101 @@
       }
     });
     return digest;
+  }
+
+  // the tiers and the preparation of the "otterdog-acceptance timings" annotations of a job (several notices; the
+  // per-scenario lines are for the scenario explorer, read from the history by docs_nightly.py)
+  function parseTimings(messages) {
+    const timings = { tiers: {} };
+    let found = false;
+    (messages || []).forEach((message) => {
+      if (typeof message !== "string") return;
+      message.split(/\r?\n/).forEach((raw) => {
+        const line = raw.trim();
+        const tier = /^tier: ([a-z][a-z_]{0,19}) (\d{1,7}) (\d{1,6})$/.exec(line);
+        const prepare = /^prepare: (\d{1,7})$/.exec(line);
+        if (tier) {
+          timings.tiers[tier[1]] = [Number(tier[2]), Number(tier[3])];
+          found = true;
+        } else if (prepare) {
+          timings.prepare = Number(prepare[1]);
+          found = true;
+        }
+      });
+    });
+    return found ? timings : null;
+  }
+
+  // "prepare 39 s · offline 15m 19s · cli 1h 03m"
+  function timingsText(timings) {
+    if (!timings) return "";
+    const parts = [];
+    if (typeof timings.prepare === "number") parts.push(`prepare ${duration(timings.prepare)}`);
+    Object.entries(timings.tiers || {}).forEach(([tier, pair]) => {
+      if (Array.isArray(pair) && pair[1]) parts.push(`${tier} ${duration(pair[0])}`);
+    });
+    return parts.join(" · ");
+  }
+
+  function median(values) {
+    const sorted = values.filter((value) => typeof value === "number" && isFinite(value)).sort((a, b) => a - b);
+    if (!sorted.length) return null;
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  }
+
+  // the bars of a timeline: entries {key, started_at, completed_at, ...} placed between the start of the run and the
+  // last end (now for a running job), in percent of that span; hour marks aligned on UTC
+  function ganttOf(entries, start, now) {
+    const begin = (entry) => Date.parse(entry.started_at);
+    const finish = (entry) => (entry.completed_at ? Date.parse(entry.completed_at) : now);
+    const placed = (entries || []).filter((entry) => !isNaN(begin(entry)) && !isNaN(finish(entry)));
+    if (!placed.length) return null;
+    const origin = Math.min(isNaN(Date.parse(start)) ? Infinity : Date.parse(start), ...placed.map(begin));
+    const end = Math.max(origin + MINUTE, ...placed.map(finish));
+    const span = end - origin;
+    const percent = (value) => Math.round((10000 * value) / span) / 100;
+    const step = TICK_STEPS.find((candidate) => span / candidate <= MAX_TICKS) || TICK_STEPS[TICK_STEPS.length - 1];
+    const ticks = [];
+    for (let at = Math.ceil(origin / step) * step; at <= end; at += step) {
+      ticks.push({ left: percent(at - origin), label: new Date(at).toISOString().slice(11, 16) });
+    }
+    return {
+      origin: origin,
+      end: end,
+      ticks: ticks,
+      bars: placed.map((entry) => ({
+        entry: entry,
+        left: percent(begin(entry) - origin),
+        width: Math.max(0.3, percent(finish(entry) - begin(entry))),
+        seconds: (finish(entry) - begin(entry)) / 1000,
+      })),
+    };
+  }
+
+  // typical durations of the history: per lane and shard the median session (finished jobs only), per run the median
+  // span from its creation to the end of its last session
+  function typicalDurations(runs) {
+    const cells = new Map();
+    const spans = [];
+    (runs || []).forEach((run) => {
+      let last = NaN;
+      (run.jobs || []).forEach((job) => {
+        const from = Date.parse(job.started_at);
+        const to = Date.parse(job.completed_at);
+        if (isNaN(from) || isNaN(to)) return;
+        last = isNaN(last) ? to : Math.max(last, to);
+        if (!DONE.includes(job.conclusion)) return;
+        const key = `${job.lane}\n${job.shard}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push((to - from) / 1000);
+      });
+      const created = Date.parse(run.created_at);
+      if (run.conclusion !== "cancelled" && !isNaN(created) && !isNaN(last)) spans.push((last - created) / 1000);
+    });
+    const result = new Map();
+    cells.forEach((values, key) => result.set(key, { median: median(values), count: values.length }));
+    return { cells: result, run: { median: median(spans), count: spans.length } };
   }
 
   function countsText(counts) {
@@ -130,7 +232,20 @@
     return { lanes: lanes, skipped: skipped };
   }
 
-  const api = { parseJobName, parseNotice, isSession, countsText, duration, stateOf, cellsOf };
+  const api = {
+    parseJobName,
+    parseNotice,
+    parseTimings,
+    timingsText,
+    isSession,
+    countsText,
+    duration,
+    stateOf,
+    cellsOf,
+    median,
+    ganttOf,
+    typicalDurations,
+  };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
     return;
@@ -274,13 +389,26 @@
     return (this.history && this.history.instance_shards) || {};
   };
 
-  // digests of the published history, by job URL
-  Dashboard.prototype.historyDigest = function (url) {
+  // the job of the published history with this URL
+  Dashboard.prototype.historyJob = function (url) {
     if (!this.history || !url) return null;
     for (const run of this.history.runs) {
-      for (const job of run.jobs || []) if (job.url === url && job.digest) return job.digest;
+      for (const job of run.jobs || []) if (job.url === url) return job;
     }
     return null;
+  };
+
+  Dashboard.prototype.historyDigest = function (url) {
+    const job = this.historyJob(url);
+    return (job && job.digest) || null;
+  };
+
+  // the time of each tier of a session: the history, else the annotations read by the page
+  Dashboard.prototype.timingsOf = function (job) {
+    const known = this.historyJob(job.html_url);
+    if (known && known.timings) return known.timings;
+    const digest = this.digests[job.id];
+    return (digest && digest.timings) || null;
   };
 
   Dashboard.prototype.refresh = async function (force) {
@@ -325,9 +453,14 @@
       if (!parsed || !isSession(parsed.job) || job.status !== "completed") continue;
       if (!["success", "failure"].includes(job.conclusion)) continue;
       if (this.digests[job.id] !== undefined || this.historyDigest(job.html_url)) continue;
-      const annotations = await this.request(`/repos/${this.repo}/check-runs/${job.id}/annotations?per_page=50`);
-      const notice = (annotations || []).find((annotation) => annotation.title === NOTICE_TITLE);
-      this.digests[job.id] = notice ? parseNotice(notice.message) : null;
+      const annotations = (await this.request(`/repos/${this.repo}/check-runs/${job.id}/annotations?per_page=50`)) || [];
+      const notice = annotations.find((annotation) => annotation.title === NOTICE_TITLE);
+      const digest = notice ? parseNotice(notice.message) : null;
+      const timings = parseTimings(
+        annotations.filter((annotation) => annotation.title === TIMINGS_TITLE).map((annotation) => annotation.message)
+      );
+      if (digest && timings) digest.timings = timings;
+      this.digests[job.id] = digest;
       changed = true;
     }
     if (changed) writeStore(this.digests);
@@ -420,6 +553,8 @@
     });
     table.appendChild(body);
     live.appendChild(el("div", "md-typeset__scrollwrap", el("div", "md-typeset__table", table)));
+    const timeline = this.timeline(run, cells, lanes, shards);
+    if (timeline) live.appendChild(timeline);
     if (problems.length) {
       live.appendChild(el("h3", null, "Failed, errored and xpassed items"));
       const list = el("ul", "e2e-nightly__problems");
@@ -438,6 +573,64 @@
       });
       live.appendChild(list);
     }
+  };
+
+  // the sessions of the run on one time axis: when each lane and shard started, how long it took, what waited
+  Dashboard.prototype.timeline = function (run, cells, lanes, shards) {
+    const entries = [];
+    lanes.forEach((lane) =>
+      shards.forEach((shard) => {
+        const job = cells.lanes.has(lane) ? cells.lanes.get(lane).get(shard) : undefined;
+        if (job && job.started_at) entries.push({ lane, shard, job, started_at: job.started_at, completed_at: job.completed_at });
+      })
+    );
+    const gantt = ganttOf(entries, run.run_started_at || run.created_at, Date.now());
+    if (!gantt) return null;
+    const box = el("div", "e2e-nightly__timeline");
+    box.appendChild(el("h3", null, "Timeline"));
+    const total = (gantt.end - gantt.origin) / 1000;
+    box.appendChild(
+      el(
+        "p",
+        "e2e-nightly__facts",
+        `${utc(new Date(gantt.origin))} → ${run.status === "completed" ? utc(new Date(gantt.end)) : "now"} · ${duration(total)}` +
+          " · a bar is a session job (hover it for the time of each tier); a lane waits for the whole lane before it," +
+          " and two shards run at a time"
+      )
+    );
+    const chart = el("div", "e2e-nightly__gantt");
+    const axis = el("div", "e2e-nightly__gantt-row e2e-nightly__gantt-axis", [el("span", "e2e-nightly__gantt-label", "UTC")]);
+    const scale = el("div", "e2e-nightly__gantt-track");
+    gantt.ticks.forEach((tick) => {
+      const mark = el("span", "e2e-nightly__gantt-tick", tick.label);
+      mark.style.left = `${tick.left}%`;
+      scale.appendChild(mark);
+    });
+    axis.appendChild(scale);
+    chart.appendChild(axis);
+    gantt.bars.forEach(({ entry, left, width, seconds: spent }) => {
+      const state = stateOf(entry.job);
+      const label = el("span", "e2e-nightly__gantt-label", `${shortLane(entry.lane)} · ${entry.shard}`);
+      label.title = `${entry.lane} / ${entry.shard}`;
+      const track = el("div", "e2e-nightly__gantt-track");
+      gantt.ticks.forEach((tick) => {
+        const line = el("span", "e2e-nightly__gantt-grid");
+        line.style.left = `${tick.left}%`;
+        track.appendChild(line);
+      });
+      const bar = link(entry.job.html_url, el("span", "e2e-nightly__gantt-text", duration(spent)), `e2e-nightly__gantt-bar e2e-nightly__gantt-bar--${state}`);
+      bar.style.left = `${left}%`;
+      bar.style.width = `${width}%`;
+      const span = `${entry.started_at.slice(11, 16)}–${entry.completed_at ? entry.completed_at.slice(11, 16) : "now"} UTC`;
+      const detail = [`${entry.lane} / ${entry.shard}`, STATE_LABELS[state] || state, span, duration(spent), timingsText(this.timingsOf(entry.job))];
+      bar.title = detail.filter(Boolean).join(" · ");
+      bar.setAttribute("aria-label", bar.title);
+      if (left + width > 80) bar.classList.add("e2e-nightly__gantt-bar--end");
+      track.appendChild(bar);
+      chart.appendChild(el("div", "e2e-nightly__gantt-row", [label, track]));
+    });
+    box.appendChild(el("div", "md-typeset__scrollwrap", chart));
+    return box;
   };
 
   Dashboard.prototype.toolbar = function (run) {
@@ -568,6 +761,7 @@
     });
     table.appendChild(body);
     past.appendChild(el("div", "md-typeset__scrollwrap", el("div", "md-typeset__table", table)));
+    past.appendChild(this.typical(runs, used));
     if (news.length) {
       past.appendChild(el("h3", null, "New failures"));
       past.appendChild(
@@ -589,6 +783,54 @@
       });
       past.appendChild(list);
     }
+  };
+
+  // the median session of each lane and shard over the history, the median run, the median time of each tier
+  Dashboard.prototype.typical = function (runs, shards) {
+    const box = el("div", "e2e-nightly__typical");
+    box.appendChild(el("h3", null, "Typical durations"));
+    const typical = typicalDurations(runs);
+    const facts = [`Median over the ${runs.length} run(s) of the history, finished sessions only.`];
+    if (typical.run.median !== null) {
+      facts.push(` A run, from its creation to the end of its last session: ${duration(typical.run.median)} (${typical.run.count} run(s)).`);
+    }
+    box.appendChild(el("p", "e2e-nightly__facts", facts));
+    const lanes = [];
+    runs.forEach((run) => (run.jobs || []).forEach((job) => lanes.includes(job.lane) || lanes.push(job.lane)));
+    lanes.sort((a, b) => (LANES.indexOf(a) + 1 || 99) - (LANES.indexOf(b) + 1 || 99));
+    const table = el("table"); // no class: the theme styles it like the tables of the pages
+    table.appendChild(el("thead", null, el("tr", null, [el("th", null, "Lane"), ...shards.map((s) => el("th", null, s))])));
+    const body = el("tbody");
+    lanes.forEach((lane) => {
+      const row = el("tr", null, el("th", null, shortLane(lane)));
+      shards.forEach((shard) => {
+        const found = typical.cells.get(`${lane}\n${shard}`);
+        const tiers = this.typicalTiers(runs, lane, shard);
+        const td = el("td", null, found ? [el("span", "e2e-nightly__state", duration(found.median))] : "—");
+        if (found) td.appendChild(el("span", "e2e-nightly__detail", `${found.count} session(s)`));
+        if (tiers) td.appendChild(el("span", "e2e-nightly__detail", tiers));
+        row.appendChild(td);
+      });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    box.appendChild(el("div", "md-typeset__scrollwrap", el("div", "md-typeset__table", table)));
+    return box;
+  };
+
+  // "offline 15m · cli 1h 03m": the median time of each tier of the sessions of a lane and shard that have timings
+  Dashboard.prototype.typicalTiers = function (runs, lane, shard) {
+    const tiers = new Map();
+    runs.forEach((run) =>
+      (run.jobs || []).forEach((job) => {
+        if (job.lane !== lane || job.shard !== shard || !job.timings) return;
+        Object.entries(job.timings.tiers || {}).forEach(([tier, pair]) => {
+          if (!tiers.has(tier)) tiers.set(tier, []);
+          tiers.get(tier).push(pair[0]);
+        });
+      })
+    );
+    return [...tiers].map(([tier, values]) => `${tier} ${duration(median(values))}`).join(" · ");
   };
 
   // runs come newest first: a failure is new when the next (older) run of the cell did not fail it

@@ -11,7 +11,15 @@ from typing import Any
 from click.testing import CliRunner
 
 from otterdog_acceptance import cli
-from otterdog_acceptance.digest import MAX_PROBLEMS, NOTICE_TITLE, build, escape_data
+from otterdog_acceptance.digest import (
+    MAX_PROBLEMS,
+    MAX_TIMINGS_NOTICES,
+    NOTICE_TITLE,
+    TIMINGS_CHUNK,
+    TIMINGS_TITLE,
+    build,
+    escape_data,
+)
 
 RUN = {
     "run_id": "tpdigest1",
@@ -136,5 +144,60 @@ def test_the_digest_command(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert result.output.startswith(f"::notice title={NOTICE_TITLE}::2 passed, 2 failed, 1 errors")
     assert "%0Ashard: repos%0A" in result.output and "%0Asession: success" in result.output
+    notices = result.output.splitlines()
+    assert len(notices) == 2 and notices[1].startswith(f"::notice title={TIMINGS_TITLE}::tier: cli ")
     plain = CliRunner().invoke(cli.main, ["digest", str(directory)])
     assert plain.exit_code == 0 and plain.output.splitlines()[0].startswith("2 passed")
+    assert "\ntier: cli " in plain.output
+
+
+def test_timings_sum_each_scenario_and_tier(tmp_path: Path) -> None:
+    """The items that ran, per tier, then per scenario of the sharded tiers (its items summed, its most notable
+    outcome), the longest first; skipped items and offline scenarios are not timed one by one; the preparation from
+    run.json."""
+    run = {**RUN, "sut_prepare_seconds": {"SUT:head": 29.7, "SUT:reset": 1.6, "live session": 7.3, "bad": "x"}}
+    directory = write_run(
+        tmp_path / "tptiming1",
+        [
+            line("tests/offline/test_scenarios.py::test_offline_scenario[O-A/one]", "passed", duration=1.4),
+            line("tests/offline/test_scenarios.py::test_offline_scenario[O-A/two]", "passed", duration=0.8),
+            line("tests/cli/test_scenarios.py::test_cli_scenario[cli.org.secret]", "failed", duration=161.2),
+            line("tests/cli/test_org.py::test_one", "passed", duration=40.0, scenario="cli.org.split"),
+            line("tests/cli/test_org.py::test_two", "skipped", duration=0.1, scenario="cli.org.split", wasxfail="KB-9"),
+            line("tests/cli/test_org.py::test_three", "passed", duration=130.0, scenario="cli.org.split"),
+            line("tests/cli/test_org.py::test_skip", "skipped", duration=0.2, reason="no capability"),
+            line("tests/webapp/test_pr.py::test_flow", "passed", duration=300.0, scenario="W-PR-VALID"),
+        ],
+        run,
+    )
+    lines = build([directory], {}).timings.lines()  # type: ignore[union-attr]
+    assert lines == [
+        "tier: offline 2 2",
+        "tier: cli 331 4",
+        "tier: webapp 300 1",
+        "prepare: 39",
+        "scenario: 300 passed W-PR-VALID",
+        "scenario: 170 xfailed cli.org.split",
+        "scenario: 161 failed tests/cli/test_scenarios.py::test_cli_scenario[cli.org.secret]",
+    ]
+
+
+def test_timings_notices_split_on_lines_and_stay_bounded(tmp_path: Path) -> None:
+    """Several notices of at most TIMINGS_CHUNK characters, never a line split, at most MAX_TIMINGS_NOTICES: the
+    shortest scenarios beyond them are counted by ``more``."""
+    names = [f"tests/cli/test_x.py::test_{n:03d}_" + "y" * 140 for n in range(250)]
+    directory = write_run(
+        tmp_path / "tptiming2", [line(name, "passed", duration=1000 - n) for n, name in enumerate(names)]
+    )
+    timings = build([directory], {}).timings
+    assert timings is not None
+    notices = timings.notices()
+    assert 1 < len(notices) <= MAX_TIMINGS_NOTICES
+    texts = [notice.split("::", 2)[2].replace("%0A", "\n") for notice in notices]
+    assert all(notice.startswith(f"::notice title={TIMINGS_TITLE}::") for notice in notices)
+    assert all(len(text) <= TIMINGS_CHUNK and "\n" not in notice for text, notice in zip(texts, notices, strict=True))
+    lines = [entry for text in texts for entry in text.split("\n")]
+    assert lines == timings.lines() and lines[-1].startswith("more: ")
+    kept = [entry for entry in lines if entry.startswith("scenario: ")]
+    assert kept[0].startswith("scenario: 1000 passed tests/cli/test_x.py::test_000_")
+    assert int(lines[-1].split()[1]) == 250 - len(kept)

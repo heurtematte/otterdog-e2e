@@ -358,3 +358,113 @@ def test_main_writes_the_history(nightly: Any, tmp_path: Path) -> None:
     other = tmp_path / "other.json"
     assert nightly.main(["collect", "--out", str(other)], environ, broken) == 1
     assert not other.exists()
+
+
+# --- timings ------------------------------------------------------------------------------------------------------
+TIMINGS = "tier: offline 919 787\ntier: cli 3798 21\nprepare: 39\nscenario: 161 failed cli.org.secret"
+
+
+def test_the_timings_title_and_outcomes_are_those_of_the_digest(nightly: Any) -> None:
+    """docs_nightly.py reads the timings notices digest.py prints."""
+    assert nightly.TIMINGS_TITLE == digest_module.TIMINGS_TITLE
+    assert nightly.TIMED_OUTCOMES == digest_module.TIMED_OUTCOMES
+    assert (nightly.MAX_TIMED, nightly.MAX_TIMED_NAME) == (digest_module.MAX_TIMED, digest_module.MAX_TIMED_NAME)
+
+
+def test_parse_timings_reads_what_the_digest_writes(nightly: Any, tmp_path: Path) -> None:
+    """The timings notices of digest.py, split in several annotations, read back as one."""
+    directory = tmp_path / "tptiming1"
+    directory.mkdir()
+    (directory / "run.json").write_text(json.dumps({"sut_prepare_seconds": {"SUT:head": 30.4}}))
+    lines = [{"nodeid": "tests/offline/t.py::test", "outcome": "passed", "duration": 2.0}]
+    lines += [
+        {
+            "nodeid": f"tests/cli/t.py::test[{n}]",
+            "outcome": "passed",
+            "duration": 100.0 + n,
+            "scenario": f"cli.long-name-{n:03d}",
+        }
+        for n in range(120)
+    ]
+    (directory / "results.jsonl").write_text("".join(json.dumps(item) + "\n" for item in lines))
+    timings = digest_module.build([directory], {}).timings
+    assert timings is not None
+    notices = timings.notices()
+    assert len(notices) > 1
+    messages = [notice.split("::", 2)[2].replace("%0A", "\n") for notice in reversed(notices)]
+    parsed = nightly.parse_timings(messages)
+    assert parsed["tiers"] == {"offline": [2, 1], "cli": [sum(100 + n for n in range(120)), 120]}
+    assert parsed["prepare"] == 30 and "more" not in parsed
+    assert parsed["scenarios"][0] == ["cli.long-name-119", 219, "passed"] and len(parsed["scenarios"]) == 120
+
+
+def test_the_history_holds_the_timings_of_the_newest_runs(nightly: Any) -> None:
+    """The timings annotations of a session job come with its digest (one request); the per-scenario timings stay in
+    the MAX_TIMED_RUNS newest runs that have them, the tier totals in every run."""
+    api = Api(runs=[run(12, created="2026-11-29T10:39:04Z"), run(11)])
+    for run_id, job_id in ((12, 5), (11, 3)):
+        api.jobs[run_id] = [job(job_id, "release:latest (org-level) / e2e org-level (release:latest, trusted)")]
+        api.annotations[job_id] = [
+            {"title": "otterdog-acceptance results", "message": MESSAGE},
+            {"title": "otterdog-acceptance timings", "message": TIMINGS},
+            {"title": "otterdog-acceptance timings", "message": "scenario: 280 passed cli.org.member-privileges"},
+        ]
+    data = history(nightly, api)
+    timings = data["runs"][0]["jobs"][0]["timings"]
+    assert timings["tiers"] == {"offline": [919, 787], "cli": [3798, 21]} and timings["prepare"] == 39
+    assert timings["scenarios"] == [["cli.org.member-privileges", 280, "passed"], ["cli.org.secret", 161, "failed"]]
+    assert sum("/check-runs/" in url for url, _ in api.calls) == 2
+    nightly.trim_timings(data["runs"], keep=1)
+    assert "scenarios" in data["runs"][0]["jobs"][0]["timings"]
+    assert data["runs"][1]["jobs"][0]["timings"] == {"tiers": {"offline": [919, 787], "cli": [3798, 21]}, "prepare": 39}
+
+
+def test_sanitize_timings(nightly: Any) -> None:
+    """Unknown outcomes, negative or non-integer values, tier names that are not names are dropped."""
+    timings = nightly.sanitize_timings(
+        {
+            "tiers": {"cli": [10, 2], "<b>": [1, 1], "offline": [-1, 2], "webapp": [1]},
+            "scenarios": [["a", 5, "passed"], ["b", 7, "<i>"], ["c", -2, "failed"], ["d\nx", 9, "xfailed"], "e"],
+            "prepare": "39",
+            "more": 3,
+        }
+    )
+    assert timings == {"tiers": {"cli": [10, 2]}, "scenarios": [["d x", 9, "xfailed"], ["a", 5, "passed"]], "more": 3}
+    assert nightly.sanitize_timings({"tiers": {}, "scenarios": []}) is None
+    assert nightly.parse_timings(["no timings"]) is None
+
+
+def test_scenario_durations(nightly: Any, tmp_path: Path) -> None:
+    """Per scenario: the median and the longest of its sessions, their number, the shard of the newest; {} without a
+    readable history file."""
+    runs = [
+        {"jobs": [{"shard": "org-level", "timings": {"scenarios": [["cli.org.secret", 161, "failed"]]}}]},
+        {"jobs": [{"shard": "repos", "timings": {"scenarios": [["cli.org.secret", 120, "passed"]]}}]},
+        {"jobs": [{"shard": "repos", "timings": {"scenarios": [["cli.org.secret", 150, "passed"]]}}, {"shard": "x"}]},
+    ]
+    assert nightly.scenario_durations(runs) == {
+        "cli.org.secret": {"median": 150, "max": 161, "sessions": 3, "shard": "org-level"}
+    }
+    path = tmp_path / "history.json"
+    assert nightly.durations_from_file(path) == {}
+    path.write_text("{")
+    assert nightly.durations_from_file(path) == {}
+    path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "repository": REPO,
+                "runs": [
+                    {
+                        "id": 1,
+                        "jobs": [
+                            {"lane": "release:latest", "shard": "repos", "job": "e2e repos", **runs[1]["jobs"][0]}
+                        ],
+                    }
+                ],
+            }
+        )
+    )
+    assert nightly.durations_from_file(path) == {
+        "cli.org.secret": {"median": 120, "max": 120, "sessions": 1, "shard": "repos"}
+    }

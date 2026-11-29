@@ -384,6 +384,9 @@ class Site:
     oracle_lines: dict[str, int] = field(default_factory=dict)
     mentions: dict[str, list[tuple[str, int, str]]] = field(default_factory=dict)
     coverage: Mapping[str, Any] = field(default_factory=dict)
+    # measured by the nightly: scenario id -> {median, max, sessions, shard} (docs_nightly.scenario_durations, set by
+    # docs_site.py from the history the docs workflow collects; empty in other builds, which show no durations)
+    durations: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
 
 def _kb_id(value: Any) -> str | None:
@@ -772,6 +775,39 @@ def first_sentence(text: str, limit: int = 180) -> str:
     return sentence if len(sentence) <= limit else sentence[: limit - 3].rstrip() + "..."
 
 
+def duration_text(seconds: Any) -> str:
+    """``12 s``, ``2m 50s``, ``1h 19m`` (the format of docs/assets/nightly.js)."""
+    total = round(seconds)
+    if total < 60:
+        return f"{total} s"
+    minutes = total // 60
+    if minutes < 60:
+        return f"{minutes}m {total % 60:02d}s"
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def measured(site: Site, scenario_id: str | None) -> str:
+    """What the nightly measured of a scenario (``median 2m 50s over 7 sessions, longest 3m 20s, shard `x```), "" when
+    nothing."""
+    found = site.durations.get(scenario_id) if scenario_id else None
+    if not found:
+        return ""
+    sessions = int(found["sessions"])
+    text = f"median {duration_text(found['median'])} over {sessions} nightly session{'s' if sessions > 1 else ''}"
+    if sessions > 1:
+        text += f", longest {duration_text(found['max'])}"
+    return f"{text}, shard {code(str(found['shard']))}"
+
+
+def duration_cell(site: Site, scenario_id: str) -> str:
+    """The cell of the Measured column: the median, sorted by its seconds (data-sort, docs/assets/sortable.js)."""
+    found = site.durations.get(scenario_id)
+    if not found:
+        return "—"
+    title = f"median of {found['sessions']} nightly session(s), shard {found['shard']}"
+    return f'<span data-sort="{int(found["median"])}" title="{title}">{duration_text(found["median"])}</span>'
+
+
 def lines_fragment(first: int | None, last: int | None = None) -> str:
     """``#L<first>`` or ``#L<first>-L<last>`` (GitHub line links), empty without lines."""
     if first is None:
@@ -998,6 +1034,8 @@ def _context_table(w: Writer, scenario: Scenario) -> list[str]:
         rows.append(("Differential", "observed: outputs recorded on the base and the head SUT and compared"))
     if data.get("timeout"):
         rows.append(("Timeout", f"{data['timeout']} s"))
+    if spent := measured(w.site, scenario.id):
+        rows.append(("Measured", f"{spent} ([Nightly]({w.rel('nightly.md')}))"))
     if data.get("cleanup") == "none":
         rows.append(("Cleanup", "**none**: objects are kept (debugging only)"))
     out = ["| Context | |", "|---|---|"]
@@ -1521,7 +1559,8 @@ WIDE = ["---", "hide:", "  - toc", "---", ""]
 def scenario_table(w: Writer, scenarios: Sequence[Scenario], *, with_tier: bool = True) -> list[str]:
     """A filterable table of scenarios."""
     columns = [*(["Tier"] if with_tier else []), "Domain", "Priority", "Plan", "Scope", "Since", "Tags"]
-    head = ["Scenario", *columns, "Steps", "Notes"]
+    timed = any(scenario.id in w.site.durations for scenario in scenarios)
+    head = ["Scenario", *columns, "Steps", *(["Measured"] if timed else []), "Notes"]
     out = [FILTER_MARKER.format(columns=",".join(columns)), ""]
     out += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for scenario in scenarios:
@@ -1535,6 +1574,7 @@ def scenario_table(w: Writer, scenarios: Sequence[Scenario], *, with_tier: bool 
             scenario.since,
             ", ".join(scenario.tags),
             str(len(scenario.steps)),
+            *([duration_cell(w.site, scenario.id)] if timed else []),
             ", ".join(scenario_notes(scenario, w.site.release)),
         ]
         out.append("| " + " | ".join(cell(value) for value in row) + " |")
@@ -1727,6 +1767,8 @@ def _python_test(w: Writer, module: PythonModule, test: PythonTest, tier: Python
     facts = [f"[line {test.line}]({w.blob(module.path, test.line, test.end)})"]
     if test.scenario:
         facts.append(f"scenario {code(test.scenario)}")
+        if spent := measured(w.site, test.scenario):
+            facts.append(f"measured: {spent}")
     if test.priority:
         facts.append(escape(test.priority))
     if test.tags:

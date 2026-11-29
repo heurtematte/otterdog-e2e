@@ -137,3 +137,92 @@ def test_counts_and_durations() -> None:
         "waiting",
         "failure",
     ]
+
+
+TIMINGS = "tier: offline 919 787\ntier: cli 3798 21\nprepare: 39\nscenario: 161 failed cli.org.secret\nmore: 2"
+
+
+def test_timings_parse_like_docs_nightly(nightly: Any) -> None:
+    """The title of the timings notices is digest.py's; parseTimings reads their tiers and preparation like
+    parse_timings (the per-scenario lines are for the scenario explorer)."""
+    from otterdog_acceptance import digest
+
+    assert f'const TIMINGS_TITLE = "{digest.TIMINGS_TITLE}";' in SCRIPT.read_text(encoding="utf-8")
+    found = node(f"api.parseTimings({json.dumps([TIMINGS, 'tier: <b> 1 1'])})")
+    expected = nightly.parse_timings([TIMINGS])
+    assert found["tiers"] == expected["tiers"] and found["prepare"] == expected["prepare"] == 39
+    assert node(f"api.timingsText(api.parseTimings({json.dumps([TIMINGS])}))") == (
+        "prepare 39 s · offline 15m 19s · cli 1h 03m"
+    )
+    assert node('api.parseTimings(["no timings", 3])') is None
+
+
+def test_the_timeline_places_the_sessions_of_a_run() -> None:
+    """Bars in percent of the span from the start of the run to the last end (now for a running job), hour marks on
+    UTC; a job that never started has no bar."""
+    entries = [
+        {"started_at": "2026-11-29T10:00:00Z", "completed_at": "2026-11-29T12:00:00Z"},
+        {"started_at": "2026-11-29T12:00:00Z", "completed_at": None},
+        {"started_at": None, "completed_at": None},
+    ]
+    found = node(
+        f"(() => {{ const g = api.ganttOf({json.dumps(entries)}, '2026-11-29T10:00:00Z',"
+        " Date.parse('2026-11-29T14:00:00Z'));"
+        " return {ticks: g.ticks, bars: g.bars.map((b) => [b.left, b.width, b.seconds])}; })()"
+    )
+    assert found["bars"] == [[0, 50, 7200], [50, 50, 7200]]
+    assert [tick["label"] for tick in found["ticks"]] == [f"{h:02d}:{m:02d}" for h in range(10, 15) for m in (0, 30)][
+        :-1
+    ]
+    assert found["ticks"][2] == {"left": 25, "label": "11:00"}, "at most 8 steps: every 30 minutes over 4 hours"
+    assert node("api.ganttOf([{started_at: null}], null, 0)") is None
+
+
+def test_typical_durations_are_medians_of_finished_sessions() -> None:
+    """Per lane and shard the median of the finished sessions (a cancelled one does not count), per run the median
+    span from its creation to its last end (cancelled runs left out)."""
+    runs = [
+        {
+            "created_at": "2026-11-29T10:00:00Z",
+            "conclusion": "failure",
+            "jobs": [
+                {
+                    "lane": "release:latest",
+                    "shard": "repos",
+                    "conclusion": "success",
+                    "started_at": "2026-11-29T10:00:00Z",
+                    "completed_at": "2026-11-29T11:00:00Z",
+                },
+                {
+                    "lane": "release:latest",
+                    "shard": "webapp",
+                    "conclusion": "cancelled",
+                    "started_at": "2026-11-29T10:00:00Z",
+                    "completed_at": "2026-11-29T13:00:00Z",
+                },
+            ],
+        },
+        {
+            "created_at": "2026-11-28T10:00:00Z",
+            "conclusion": "success",
+            "jobs": [
+                {
+                    "lane": "release:latest",
+                    "shard": "repos",
+                    "conclusion": "failure",
+                    "started_at": "2026-11-28T10:00:00Z",
+                    "completed_at": "2026-11-28T12:00:00Z",
+                },
+            ],
+        },
+        {"created_at": "2026-11-27T10:00:00Z", "conclusion": "cancelled", "jobs": []},
+    ]
+    found = node(
+        f"(() => {{ const t = api.typicalDurations({json.dumps(runs)});"
+        " return {cells: [...t.cells], run: t.run}; })()"
+    )
+    assert found == {
+        "cells": [["release:latest\nrepos", {"median": 5400, "count": 2}]],
+        "run": {"median": 9000, "count": 2},
+    }
+    assert node("[api.median([3, 1, 2]), api.median([4, 1]), api.median([])]") == [2, 2.5, None]

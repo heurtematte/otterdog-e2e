@@ -162,6 +162,7 @@ def stage(root: Path, slugify: docs_scenarios.Slugify | None = None) -> Staging:
     docs_scenarios.log.addHandler(handler)
     try:
         site = docs_scenarios.load_site(root, repo_url, slugify)
+        site.durations = docs_nightly.durations_from_file(root / docs_nightly.OUT)
         generated = docs_scenarios.pages(site)
     finally:
         docs_scenarios.log.removeHandler(handler)

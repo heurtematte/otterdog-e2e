@@ -455,6 +455,27 @@ def test_scenario_table_filters_plan_scope_and_version() -> None:
     assert rows[4].endswith("| cli | repo | P1 | team | organization | 1.8.0 |  | 1 |  |")
 
 
+def test_measured_durations_of_the_nightly() -> None:
+    """With the durations of the nightly history: a Measured column sorted by seconds, a context row of the scenario
+    page and a fact of a Python test; without them, nothing."""
+    module = explorer()
+    w = writer("scenarios/index.md")
+    w.site.durations = {"x": {"median": 170, "max": 299, "sessions": 7, "shard": "org-level"}}
+    rows = module.scenario_table(w, [scenario({"id": "x", "steps": [{}]}), scenario({"id": "y", "steps": [{}]})])
+    assert rows[2] == "| Scenario | Tier | Domain | Priority | Plan | Scope | Since | Tags | Steps | Measured | Notes |"
+    assert '| <span data-sort="170" title="median of 7 nightly session(s), shard org-level">2m 50s</span> |' in rows[4]
+    assert rows[5].endswith("| 1 | — |  |")
+    context = module._context_table(w, scenario({"id": "x", "steps": [{}]}))
+    assert any(
+        row.startswith("| Measured | median 2m 50s over 7 nightly sessions, longest 4m 59s, shard `org-level`")
+        for row in context
+    )
+    assert module.measured(w.site, "y") == "" and module.measured(w.site, None) == ""
+    assert [module.duration_text(value) for value in (12.4, 65, 4763)] == ["12 s", "1m 05s", "1h 19m"]
+    w.site.durations = {}
+    assert "Measured" not in module.scenario_table(w, [scenario({"id": "x", "steps": [{}]})])[2]
+
+
 def test_glance_counts_open_the_filtered_table() -> None:
     """One content tab per dimension, one column per tier and All: a count links the table filtered on it."""
     scenarios = [

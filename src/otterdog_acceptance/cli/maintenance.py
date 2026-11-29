@@ -65,12 +65,17 @@ def digest_command(
 ) -> None:
     """Print the results digest of the run directories of one session (docs/nightly.md): the outcome counts, the SUT,
     the failed, errored and xpassed node ids with their known bugs, the known bugs of the xfailed items; never a
-    failure text. A missing directory counts nothing (a session that never started)."""
+    failure text. Then its timings: the time of each tier, of the preparation and of each live or differential
+    scenario. A missing directory counts nothing (a session that never started)."""
     from otterdog_acceptance import digest as digest_module
 
     meta = {"instance": instance, "shard": shard, "lane": lane, "sut": sut, "session": session}
     built = digest_module.build([Path(directory) for directory in directories], meta)
-    _echo(built.notice() if github_notice else built.message())
+    if github_notice:
+        _echo("\n".join(built.notices()))
+        return
+    timings = built.timings.lines() if built.timings else []
+    _echo("\n".join([built.message(), *(["", *timings] if timings else [])]))
 
 
 @main.command("compare-runs")

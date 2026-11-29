@@ -14,6 +14,15 @@ The message, line by line (docs_nightly.parse_notice and docs/assets/nightly.js 
   the session step), ``seconds`` (the session's wall time), ``failed``, ``error`` and ``xpassed`` (one item per line:
   ``<node id> · KB-n · infra``), ``known bugs`` (the ids of the xfailed items, space separated) and ``more`` (the
   problem lines left out beyond MAX_PROBLEMS).
+
+The timings of the session follow in notices of their own (``::notice title=otterdog-acceptance timings::``, several
+when they exceed TIMINGS_CHUNK characters, never a line split), which the dashboard's timeline and the durations of
+the scenario explorer read:
+
+* ``tier: <tier> <seconds> <items>``: the time of the items of each tier that ran;
+* ``prepare: <seconds>``: the preparation of the SUTs and of the live session (run.json ``sut_prepare_seconds``);
+* ``scenario: <seconds> <outcome> <scenario id>``: each scenario (else node id) of the sharded tiers (TIMED_TIERS),
+  its items summed and its most notable outcome (TIMED_OUTCOMES), the longest first; ``more: <n>`` counts the others.
 """
 
 from __future__ import annotations
@@ -33,6 +42,23 @@ PROBLEM_OUTCOMES = ("failed", "error", "xpassed")
 MAX_PROBLEMS = 30
 MAX_TEXT = 300
 SEPARATOR = " · "
+TIMINGS_TITLE = "otterdog-acceptance timings"
+# the tiers timed per scenario: those split into shards (shards.SHARDED_TIERS); an offline item takes a second or two
+TIMED_TIERS = ("cli", "webhooks", "webapp", "web_ui", "enterprise", "differential")
+TIMED_OUTCOMES = (
+    "failed",
+    "error",
+    "xpassed",
+    "xfailed",
+    "passed",
+)  # the most notable first; skipped items are not timed
+MAX_TIMED = 250
+MAX_TIMED_NAME = 150
+TIMINGS_CHUNK = 4000  # characters of one timings notice
+MAX_TIMINGS_NOTICES = 6  # GitHub keeps 10 notices per step: the digest and these
+# the lines of every timings notice: a chunk ends before the line that would exceed TIMINGS_CHUNK, so each one holds
+# at least TIMINGS_CHUNK minus the longest line
+MAX_TIMINGS_TEXT = MAX_TIMINGS_NOTICES * (TIMINGS_CHUNK - MAX_TIMED_NAME - 40)
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,99}$")
 
@@ -73,6 +99,7 @@ class Digest:
     known_bugs: list[str]
     meta: dict[str, str]
     seconds: int | None = None
+    timings: Timings | None = None
 
     def message(self) -> str:
         """The notice's message (module docstring)."""
@@ -90,6 +117,79 @@ class Digest:
     def notice(self) -> str:
         """The workflow command GitHub turns into an annotation of the job."""
         return f"::notice title={NOTICE_TITLE}::{escape_data(self.message())}"
+
+    def notices(self) -> list[str]:
+        """The digest notice, then the timings notices."""
+        return [self.notice(), *(self.timings.notices() if self.timings else [])]
+
+
+@dataclass
+class Timings:
+    """Where the time of a session went (module docstring)."""
+
+    tiers: dict[str, tuple[int, int]]  # tier -> (seconds, items that ran)
+    scenarios: list[tuple[str, int, str]]  # (scenario id or node id, seconds, most notable outcome), the longest first
+    prepare: int | None = None
+
+    def lines(self) -> list[str]:
+        """The lines of the notices: tiers, preparation, then the longest scenarios that fit MAX_TIMINGS_TEXT."""
+        lines = [f"tier: {tier} {seconds} {items}" for tier, (seconds, items) in self.tiers.items()]
+        if self.prepare is not None:
+            lines.append(f"prepare: {self.prepare}")
+        used = sum(len(line) + 1 for line in lines)
+        kept = 0
+        for name, seconds, outcome in self.scenarios[:MAX_TIMED]:
+            line = f"scenario: {seconds} {outcome} {name}"
+            if used + len(line) + 1 > MAX_TIMINGS_TEXT:
+                break
+            lines.append(line)
+            used += len(line) + 1
+            kept += 1
+        if kept < len(self.scenarios):
+            lines.append(f"more: {len(self.scenarios) - kept}")
+        return lines
+
+    def notices(self) -> list[str]:
+        """The workflow commands: one notice per TIMINGS_CHUNK characters of lines, a line never split."""
+        chunks: list[list[str]] = []
+        size = 0
+        for line in self.lines():
+            if not chunks or size + len(line) + 1 > TIMINGS_CHUNK:
+                chunks.append([])
+                size = 0
+            chunks[-1].append(line)
+            size += len(line) + 1
+        return [f"::notice title={TIMINGS_TITLE}::{escape_data(chr(10).join(chunk))}" for chunk in chunks]
+
+
+def timings_of(records: Iterable[TestRecord], runs: Iterable[Mapping[str, Any]]) -> Timings:
+    """The timings of the items of a session (skipped items left out) and of the preparation of its runs."""
+    tiers: dict[str, list[float]] = {}
+    scenarios: dict[str, tuple[float, str]] = {}
+    for record in records:
+        if record.outcome not in TIMED_OUTCOMES:
+            continue
+        tier = tiers.setdefault(record.tier, [0.0, 0])
+        tier[0] += record.duration
+        tier[1] += 1
+        if record.tier in TIMED_TIERS:
+            name = clean(record.scenario or record.nodeid, MAX_TIMED_NAME)
+            seconds, outcome = scenarios.get(name, (0.0, record.outcome))
+            notable = min(outcome, record.outcome, key=TIMED_OUTCOMES.index)
+            scenarios[name] = (seconds + record.duration, notable)
+    prepare = [
+        float(value)
+        for run in runs
+        if isinstance(spent := run.get("sut_prepare_seconds"), Mapping)
+        for value in spent.values()
+        if isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
+    ]
+    ordered = sorted(scenarios.items(), key=lambda item: (-item[1][0], item[0]))
+    return Timings(
+        tiers={tier: (round(seconds), int(items)) for tier, (seconds, items) in tiers.items()},
+        scenarios=[(name, round(seconds), outcome) for name, (seconds, outcome) in ordered],
+        prepare=round(sum(prepare)) if prepare else None,
+    )
 
 
 def escape_data(text: str) -> str:
@@ -138,6 +238,7 @@ def build(directories: Sequence[Path], meta: Mapping[str, Any]) -> Digest:
         known_bugs=xfailed,
         meta={"sut": sut or "", **{key: value or "" for key, value in fields.items()}},
         seconds=_seconds(data.run for data in runs),
+        timings=timings_of(records, [data.run for data in runs]),
     )
 
 

@@ -8,10 +8,12 @@ with GITHUB_TOKEN (``actions: read``, ``checks: read``). It reads:
   empty history; any other failure stops the build, so a transient error never publishes a truncated history;
 * the completed runs of nightly.yml on main, their jobs, and for each session job the annotation
   ``otterdog-acceptance results`` that its digest step printed (src/otterdog_acceptance/digest.py, the line format
-  parse_notice reads back);
+  parse_notice reads back) and the ``otterdog-acceptance timings`` ones (parse_timings), all in one request;
 
 and writes OUT (git-ignored), served as HISTORY_PATH, which docs/assets/nightly.js renders. A build adds at most
-MAX_NEW_RUNS runs (the first builds backfill gradually) and keeps the MAX_RUNS newest.
+MAX_NEW_RUNS runs (the first builds backfill gradually) and keeps the MAX_RUNS newest; the timings of each scenario
+only in the MAX_TIMED_RUNS newest runs that have them, whose medians the scenario explorer shows
+(scenario_durations, read by docs_site.py from OUT when the build has one).
 
 Everything read is data: job names are parsed with fixed patterns, annotation messages with the line format of
 digest.py, every value is checked and bounded (sanitize_run), and the page renders strings as text only. The token
@@ -25,6 +27,7 @@ import json
 import logging
 import os
 import re
+import statistics
 import tomllib
 import urllib.error
 import urllib.request
@@ -51,6 +54,11 @@ RUNS_PAGE = 30
 TIMEOUT = 30.0
 MAX_BODY = 8 * 1024 * 1024
 NOTICE_TITLE = "otterdog-acceptance results"  # digest.NOTICE_TITLE (tests/unit/test_docs_nightly.py)
+TIMINGS_TITLE = "otterdog-acceptance timings"  # digest.TIMINGS_TITLE
+TIMED_OUTCOMES = ("failed", "error", "xpassed", "xfailed", "passed")  # digest.TIMED_OUTCOMES
+MAX_TIMED = 250
+MAX_TIMED_NAME = 150
+MAX_TIMED_RUNS = 10
 COUNTED = ("passed", "failed", "error", "skipped", "xfailed", "xpassed")
 PROBLEM_OUTCOMES = ("failed", "error", "xpassed")
 CONCLUSIONS = frozenset({"success", "failure", "cancelled", "skipped", "timed_out", "action_required", "neutral"})
@@ -65,6 +73,9 @@ _KEY_RE = re.compile(r"^(?P<key>[a-z][a-z ]*): (?P<value>.*)$")
 _LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,99}$")
 _SUT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,99}( [0-9a-f]{7,40})?$")
 _KB_RE = re.compile(r"^KB-\d{1,5}$")
+_TIER_RE = re.compile(r"^[a-z][a-z_]{0,19}$")
+_TIER_LINE_RE = re.compile(r"^tier: (?P<tier>\S+) (?P<seconds>\d{1,7}) (?P<items>\d{1,6})$")
+_SCENARIO_LINE_RE = re.compile(r"^scenario: (?P<seconds>\d{1,7}) (?P<outcome>[a-z]+) (?P<name>\S.*)$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
@@ -205,6 +216,99 @@ def sanitize_digest(data: Any) -> dict[str, Any] | None:
     return digest
 
 
+# --- the timings annotations --------------------------------------------------------------------------------------
+def parse_timings(messages: Iterable[Any]) -> dict[str, Any] | None:
+    """The timings of the ``otterdog-acceptance timings`` annotations of a job (digest.Timings.lines, split in several
+    notices), None without any."""
+    timings: dict[str, Any] = {"tiers": {}, "scenarios": []}
+    for message in messages:
+        for line in message.splitlines() if isinstance(message, str) else ():
+            line = line.strip()
+            if tier := _TIER_LINE_RE.match(line):
+                timings["tiers"][tier.group("tier")] = [int(tier.group("seconds")), int(tier.group("items"))]
+            elif scenario := _SCENARIO_LINE_RE.match(line):
+                timings["scenarios"].append(
+                    [scenario.group("name"), int(scenario.group("seconds")), scenario.group("outcome")]
+                )
+            elif line.startswith(("prepare: ", "more: ")) and line.split(": ", 1)[1].isdigit():
+                key, value = line.split(": ", 1)
+                timings[key] = int(value)
+    return sanitize_timings(timings)
+
+
+def sanitize_timings(data: Any) -> dict[str, Any] | None:
+    """Timings with checked values only, the longest scenarios first (None when they time nothing)."""
+    if not isinstance(data, Mapping):
+        return None
+    tiers = {}
+    raw_tiers = data.get("tiers")
+    for tier, value in raw_tiers.items() if isinstance(raw_tiers, Mapping) else ():
+        pair = list_of(value)
+        if matching(tier, _TIER_RE) and len(pair) == 2 and count(pair[0]) is not None and count(pair[1]) is not None:
+            tiers[tier] = [pair[0], pair[1]]
+    scenarios = []
+    for item in list_of(data.get("scenarios")):
+        entry = list_of(item)
+        if len(entry) != 3 or entry[2] not in TIMED_OUTCOMES:
+            continue
+        name, seconds = text(entry[0], MAX_TIMED_NAME), count(entry[1])
+        if name and seconds is not None:
+            scenarios.append([name, seconds, entry[2]])
+    if not tiers and not scenarios:
+        return None
+    scenarios.sort(key=lambda item: (-item[1], item[0]))
+    timings: dict[str, Any] = {"tiers": dict(list(tiers.items())[:20])}
+    if scenarios:
+        timings["scenarios"] = scenarios[:MAX_TIMED]
+    for key in ("prepare", "more"):
+        if count(data.get(key)) is not None:
+            timings[key] = data[key]
+    return timings
+
+
+def scenario_durations(runs: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per scenario id (else node id) of the sanitized ``runs`` (newest first): the median and the longest of its
+    sessions, their number, and the shard of the newest one (the scenario explorer)."""
+    samples: dict[str, list[tuple[int, str]]] = {}
+    for run in runs:
+        for job in list_of(run.get("jobs")):
+            for name, seconds, _outcome in (job.get("timings") or {}).get("scenarios", []):
+                samples.setdefault(name, []).append((seconds, job["shard"]))
+    return {
+        name: {
+            "median": round(statistics.median(seconds for seconds, _ in items)),
+            "max": max(seconds for seconds, _ in items),
+            "sessions": len(items),
+            "shard": items[0][1],
+        }
+        for name, items in samples.items()
+    }
+
+
+def durations_from_file(path: Path) -> dict[str, dict[str, Any]]:
+    """scenario_durations of a history file (OUT), {} without a readable one (a local build, a pull request)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, Mapping) or data.get("schema") != SCHEMA or not matching(data.get("repository"), _REPO_RE):
+        return {}
+    runs = [run for item in list_of(data.get("runs")) if (run := sanitize_run(item, data["repository"]))]
+    return scenario_durations(runs)
+
+
+def trim_timings(runs: Sequence[dict[str, Any]], keep: int = MAX_TIMED_RUNS) -> None:
+    """Keep the timings of each scenario in the ``keep`` newest runs (newest first) that have them, the totals of the
+    tiers in every run: the history stays small."""
+    timed = 0
+    for run in runs:
+        jobs = [job for job in run["jobs"] if "scenarios" in (job.get("timings") or {})]
+        if jobs and timed >= keep:
+            for job in jobs:
+                del job["timings"]["scenarios"]
+        timed += bool(jobs)
+
+
 # --- jobs and runs ------------------------------------------------------------------------------------------------
 def parse_job_name(name: Any) -> tuple[str, str, str] | None:
     """(lane, label, called job) of a job of a nightly matrix (``release:latest (repos) / e2e repos (...)``): the lane
@@ -229,9 +333,13 @@ def is_session(called: str) -> bool:
 
 
 def job_entry(
-    job: Mapping[str, Any], digest: dict[str, Any] | None, instance_shards: Mapping[str, str], repo: str
+    job: Mapping[str, Any],
+    digest: dict[str, Any] | None,
+    instance_shards: Mapping[str, str],
+    repo: str,
+    timings: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """One cell of a run: lane, shard, the job's conclusion, times and link, and its digest."""
+    """One cell of a run: lane, shard, the job's conclusion, times and link, its digest and its timings."""
     parsed = parse_job_name(job.get("name"))
     if parsed is None:
         return None
@@ -249,6 +357,8 @@ def job_entry(
     }
     if digest:
         entry["digest"] = digest
+    if timings:
+        entry["timings"] = timings
     return entry
 
 
@@ -309,6 +419,9 @@ def sanitize_run(data: Any, repo: str) -> dict[str, Any] | None:
         digest = sanitize_digest(job.get("digest"))
         if digest:
             entry["digest"] = digest
+        timings = sanitize_timings(job.get("timings"))
+        if timings:
+            entry["timings"] = timings
         jobs.append(entry)
     return {
         "id": run_id,
@@ -398,13 +511,18 @@ class Client:
         jobs = data.get("jobs") if isinstance(data, Mapping) else None
         return [job for job in jobs or [] if isinstance(job, Mapping)]
 
-    def digest(self, job_id: int) -> dict[str, Any] | None:
-        """The digest annotation of a job (None without one)."""
+    def annotations(self, job_id: int) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """The digest and the timings of a job, read from its annotations (None without them)."""
         data = self.api(f"/repos/{self.repo}/check-runs/{job_id}/annotations?per_page=50")
+        digest, timings = None, []
         for annotation in data if isinstance(data, list) else []:
-            if isinstance(annotation, Mapping) and annotation.get("title") == NOTICE_TITLE:
-                return parse_notice(annotation.get("message"))
-        return None
+            if not isinstance(annotation, Mapping):
+                continue
+            if annotation.get("title") == NOTICE_TITLE and digest is None:
+                digest = parse_notice(annotation.get("message"))
+            elif annotation.get("title") == TIMINGS_TITLE:
+                timings.append(annotation.get("message"))
+        return digest, parse_timings(timings) if timings else None
 
 
 def _json(body: bytes, where: str) -> Any:
@@ -429,10 +547,10 @@ def fetch_run(client: Client, run: Mapping[str, Any], instance_shards: Mapping[s
         if parsed is None:
             continue
         job_id = count(job.get("id"), 10**15)
-        digest = None
+        digest = timings = None
         if job_id is not None and is_session(parsed[2]) and job.get("conclusion") in ("success", "failure"):
-            digest = client.digest(job_id)
-        if (entry := job_entry(job, digest, instance_shards, client.repo)) is not None:
+            digest, timings = client.annotations(job_id)
+        if (entry := job_entry(job, digest, instance_shards, client.repo, timings)) is not None:
             entries.append(entry)
     return run_entry(run, cells(entries), client.repo)
 
@@ -461,6 +579,7 @@ def collect(
             previous[entry["id"]] = entry
             added += 1
     runs = sorted(previous.values(), key=lambda run: (run["created_at"] or "", run["id"]), reverse=True)[:MAX_RUNS]
+    trim_timings(runs)
     log.info("history: %d run(s), %d added, %d API request(s)", len(runs), added, client.requests)
     return {
         "schema": SCHEMA,
