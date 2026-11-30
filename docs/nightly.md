@@ -8,7 +8,7 @@ hide:
 
 Every night, [`nightly.yml`](../.github/workflows/nightly.yml) runs one session per test organization with
 `release:latest`, then one with `branch:main` and a differential against `release:latest`, two organizations at a
-time, then the web-UI tier. On the [documentation site](https://heurtematte.github.io/otterdog-e2e/nightly/), this page shows a run
+time, then the web-UI tier with each of these two SUTs. On the [documentation site](https://heurtematte.github.io/otterdog-e2e/nightly/), this page shows a run
 of the nightly as it goes, and the history of the previous runs; the runs are also listed under
 [Actions](https://github.com/heurtematte/otterdog-e2e/actions/workflows/nightly.yml).
 
@@ -17,10 +17,12 @@ of the nightly as it goes, and the history of the previous runs; the runs are al
 ## Reading the dashboard
 
 - **A cell** is one lane on one shard (the organization that runs it, see
-  [Organizations and shards](architecture.md#organizations-and-shards)): `release:latest`, `branch:main` (named
-  `branch:main vs release:latest` in Actions) or the web-UI tier. A waiting cell has no job yet: the nightly runs two
-  organizations at a time, and `branch:main` starts once every `release:latest` session is done. A cell links to its
-  job, which has the job summary, the logs and the artifact name.
+  [Organizations and shards](architecture.md#organizations-and-shards)): `release:latest` or `branch:main` (named
+  `branch:main vs release:latest` in Actions). The web-UI tier of each lane is a cell of that lane too, in a column
+  of its own (`web-UI org-level`: the web-UI session on the shard `org-level`, a job named `web-UI tier <SUT>` in
+  Actions). A waiting cell has no job yet: the nightly runs two organizations at a time, `branch:main` starts once
+  every `release:latest` session is done, and the web-UI sessions come last. A cell links to its job, which has the
+  job summary, the logs and the artifact name.
 - **The counts** of a finished session (passed, failed, errors, xpassed, xfailed, skipped) and its SUT come from the
   notice its digest step prints (`otterdog-acceptance digest`, [reference](reference.md)), which GitHub keeps as an
   annotation of the job. Only counts, the SUT, durations and the node ids of the failed, errored and xpassed items
@@ -59,7 +61,11 @@ flowchart TB
     direction LR
     M1["classify the SUT"] --> M2["e2e session of the shard<br/>plus the differential tier"]
   end
-  M -->|"E2E_WEB_UI_ENABLED"| W["web-UI tier release:latest<br/>instances of E2E_WEB_UI_TARGETS, one at a time"]
+  M -->|"E2E_WEB_UI_ENABLED, once every branch:main session is done"| W
+  subgraph W["web-UI tier: instances of E2E_WEB_UI_TARGETS, one session at a time"]
+    direction LR
+    W1["release:latest"] --> W2["branch:main"]
+  end
   W --> D["docs.yml, when the nightly completes<br/>history and site rebuilt"]
 ```
 
@@ -68,6 +74,11 @@ flowchart TB
   Two instances run at a time (`max-parallel: 2`): their sessions share the requests per hour of the accounts they
   have in common. `branch:main` waits for the whole `release:latest` lane, so the longest shard of a lane delays the
   next one: the timeline shows it.
+- The web-UI tier ([web-ui-testing.md](web-ui-testing.md)) runs last through
+  [`e2e-webui.yml`](../.github/workflows/e2e-webui.yml), in the `e2e-<instance>-webui` environment (the only one
+  holding the bot's password and TOTP seed): one session per SUT of the lanes and instance of `E2E_WEB_UI_TARGETS`,
+  `release:latest` first, one at a time, since every session logs the bot in about a dozen times. On the dashboard
+  each one is a cell of the lane of its SUT.
 - A session job runs the session, sweeps its run (`janitor --run-id`), scrubs and uploads the artifacts, then prints
   the digest and the timings notices. The sessions of one instance never overlap: the nightly, the dispatched runs of
   `e2e.yml` and `e2e-webui.yml` and the janitor share the concurrency group `e2e-<instance>`, and the org lease

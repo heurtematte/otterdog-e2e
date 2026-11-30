@@ -221,12 +221,15 @@ def test_harness_commands_and_options_exist() -> None:
 
 
 def test_nightly_web_job_is_optional_and_last() -> None:
-    """nightly webui: only with E2E_WEB_UI_ENABLED, after release and main, release:latest, no secrets in the caller."""
+    """nightly webui: only with E2E_WEB_UI_ENABLED, after release and main, the SUTs of both lanes (release:latest
+    first: a matrix runs in the order of its lists), no secrets in the caller."""
     job = jobs("nightly")["webui"]
     assert job["uses"] == "./.github/workflows/e2e-webui.yml"
     assert job["needs"] == ["release", "main"]
     assert "vars.E2E_WEB_UI_ENABLED == 'true'" in job["if"] and "!cancelled()" in job["if"]
-    assert job["with"] == {"target": "${{ matrix.target }}", "sut": "release:latest"}
+    assert job["with"] == {"target": "${{ matrix.target }}", "sut": "${{ matrix.sut }}"}
+    assert list(job["strategy"]["matrix"]) == ["sut", "target"]
+    assert job["strategy"]["matrix"]["sut"] == ["release:latest", "branch:main"]
     assert "E2E_WEB_UI_TARGETS" in job["strategy"]["matrix"]["target"]
     # one instance at a time (like the lists of e2e-webui.yml): the web logins of the bot accounts never overlap
     assert job["strategy"]["max-parallel"] == 1 and job["strategy"]["fail-fast"] is False

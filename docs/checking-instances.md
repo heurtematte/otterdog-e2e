@@ -190,7 +190,8 @@ share the concurrency group `e2e-<instance>` with the nightly runs and the janit
 
 - **Everything, as at night**: `nightly.yml` has no input. On each instance of `E2E_TARGETS`, `release:latest` (the
   offline and live tiers), then `branch:main` against `release:latest` (the differential tier added), then the web-UI
-  tier on the instances of `E2E_WEB_UI_TARGETS` when `E2E_WEB_UI_ENABLED` is `true`. Two instances run at a time
+  tier with `release:latest` and then `branch:main` on the instances of `E2E_WEB_UI_TARGETS` when `E2E_WEB_UI_ENABLED`
+  is `true`. Two instances run at a time
   (`max-parallel: 2`): their sessions share the 5000 requests per hour of the accounts they have in common, and a
   session that runs dry pauses until the reset (`E2E_RATE_WAIT_MAX`, the job allows 300 minutes):
 

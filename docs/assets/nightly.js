@@ -3,7 +3,8 @@
 // API reads no browser session), and the history that docs_nightly.py publishes next to it
 // (assets/nightly/history.json, rebuilt after every nightly).
 //
-// A cell is one lane (release:latest, branch:main vs release:latest, web-UI tier release:latest) on one shard. A
+// A cell is one lane (release:latest, branch:main vs release:latest) on one shard; the web-UI tier of a lane's SUT
+// (the job "web-UI tier <SUT>") is a cell of that lane too, in a column of its own ("web-UI <shard>": placeOf). A
 // finished session job carries the annotation "otterdog-acceptance results" (src/otterdog_acceptance/digest.py): its
 // counts, SUT and failed node ids, and the "otterdog-acceptance timings" ones (the time of each tier). The timeline
 // draws the sessions of a run on one time axis, the history their typical durations. Every string from the API or
@@ -16,7 +17,9 @@
   const TIMINGS_TITLE = "otterdog-acceptance timings";
   const COUNTED = ["passed", "failed", "error", "skipped", "xfailed", "xpassed"];
   const PROBLEM_OUTCOMES = ["failed", "error", "xpassed"];
-  const LANES = ["release:latest", "branch:main vs release:latest", "web-UI tier release:latest"];
+  const LANES = ["release:latest", "branch:main vs release:latest"];
+  const WEB_UI = "web-UI"; // the web-UI tier: its lanes ("web-UI tier <SUT>") and its columns ("web-UI <shard>")
+  const WEB_UI_LANE_RE = /^web-UI tier (\S+)$/;
   const JOBS_INTERVAL = 180 * 1000; // the jobs of a run in progress
   const RUNS_INTERVAL = 600 * 1000; // the list of runs (a new run)
   const RECENT_RUNS = 10;
@@ -46,6 +49,30 @@
   // a lane without parentheses: "web-UI tier (release:latest)" of the older runs reads "web-UI tier release:latest"
   function laneName(text) {
     return text.replace(/[()]/g, " ").split(/\s+/).filter(Boolean).join(" ");
+  }
+
+  // where a session is shown: the web-UI tier of a SUT in the lane of that SUT (the lane named after it, else one
+  // starting with it), in the column "web-UI <shard>"; any other session where its job name puts it
+  function placeOf(lane, shard) {
+    const match = WEB_UI_LANE_RE.exec(lane);
+    if (!match) return { lane: lane, shard: shard };
+    const sut = match[1];
+    return {
+      lane: LANES.find((name) => name === sut || name.startsWith(`${sut} `)) || sut,
+      shard: `${WEB_UI} ${shard}`,
+    };
+  }
+
+  function isWebUiColumn(shard) {
+    return typeof shard === "string" && shard.startsWith(`${WEB_UI} `);
+  }
+
+  // the runs of the published history with their jobs placed like those of the live view (placeOf)
+  function placeRuns(runs) {
+    return (runs || []).map((run) => ({
+      ...run,
+      jobs: (run.jobs || []).map((job) => ({ ...job, ...placeOf(job.lane, job.shard) })),
+    }));
   }
 
   function isSession(called) {
@@ -209,31 +236,35 @@
     return job.conclusion ? "cancelled" : "queued";
   }
 
-  // jobs of a run (API objects) -> {lanes: Map(lane -> Map(shard -> job)), skipped: Set(lane)}: per cell the session
-  // job, else the job before it (a failed classification)
+  // jobs of a run (API objects) -> {lanes: Map(lane -> Map(shard -> job)), skipped: Set(lane)}: per cell (placeOf)
+  // the session job, else the job before it (a failed classification)
   function cellsOf(jobs, instanceShards) {
     const lanes = new Map();
     const skipped = new Set();
     (jobs || []).forEach((job) => {
       const parsed = parseJobName(job.name);
       if (!parsed) {
-        // a matrix job skipped as a whole (its "if"): its name without the matrix part
+        // a matrix job skipped as a whole (its "if"): its name without the matrix part ("web-UI tier" for the
+        // web-UI tier of every lane)
         if (job.conclusion === "skipped" && typeof job.name === "string") {
-          skipped.add(laneName(job.name.split("${{")[0]));
+          const lane = laneName(job.name.split("${{")[0]);
+          skipped.add(lane.startsWith(WEB_UI) ? WEB_UI : lane);
         }
         return;
       }
-      const shard = (instanceShards && instanceShards[parsed.label]) || parsed.label;
-      if (!lanes.has(parsed.lane)) lanes.set(parsed.lane, new Map());
-      const row = lanes.get(parsed.lane);
-      const current = row.get(shard);
-      if (!current || (isSession(parsed.job) && !isSession(parseJobName(current.name).job))) row.set(shard, job);
+      const place = placeOf(parsed.lane, (instanceShards && instanceShards[parsed.label]) || parsed.label);
+      if (!lanes.has(place.lane)) lanes.set(place.lane, new Map());
+      const row = lanes.get(place.lane);
+      const current = row.get(place.shard);
+      if (!current || (isSession(parsed.job) && !isSession(parseJobName(current.name).job))) row.set(place.shard, job);
     });
     return { lanes: lanes, skipped: skipped };
   }
 
   const api = {
     parseJobName,
+    placeOf,
+    placeRuns,
     parseNotice,
     parseTimings,
     timingsText,
@@ -293,7 +324,6 @@
   function shortLane(lane) {
     if (lane === "release:latest") return "release:latest";
     if (lane.startsWith("branch:main")) return "branch:main";
-    if (lane.startsWith("web-UI")) return "web-UI";
     return lane;
   }
 
@@ -379,7 +409,7 @@
       const response = await fetch(this.historyUrl, { cache: "no-cache" });
       if (!response.ok) return;
       const data = await response.json();
-      if (data && data.schema === 1 && Array.isArray(data.runs)) this.history = data;
+      if (data && data.schema === 1 && Array.isArray(data.runs)) this.history = { ...data, runs: placeRuns(data.runs) };
     } catch (error) {
       // no history published yet (a local preview, the first deployment)
     }
@@ -485,13 +515,16 @@
     }, delay);
   };
 
-  // lanes and shards to show: those of the run, then those the history expects
+  // lanes and shards to show: those of the run, then those the history expects (its web-UI columns after the shards)
   Dashboard.prototype.layout = function (cells) {
     const shards = [...((this.history && this.history.shards) || [])];
     const lanes = [...LANES];
     const expected = new Set();
     ((this.history && this.history.runs) || []).forEach((run) =>
-      (run.jobs || []).forEach((job) => expected.add(`${job.lane}\n${job.shard}`))
+      (run.jobs || []).forEach((job) => {
+        expected.add(`${job.lane}\n${job.shard}`);
+        if (isWebUiColumn(job.shard) && !shards.includes(job.shard)) shards.push(job.shard);
+      })
     );
     cells.lanes.forEach((row, lane) => {
       if (!lanes.includes(lane)) lanes.push(lane);
@@ -542,7 +575,7 @@
           row.appendChild(el("td", "e2e-nightly__cell e2e-nightly__cell--none", ""));
           return;
         }
-        const laneSkipped = !job && cells.skipped.has(lane);
+        const laneSkipped = !job && cells.skipped.has(isWebUiColumn(shard) ? WEB_UI : lane);
         let state = laneSkipped ? "skipped" : stateOf(job);
         if (state === "waiting" && run.status === "completed") state = "none";
         const digest = job ? this.digestOf(job) : null;
@@ -595,7 +628,7 @@
         "e2e-nightly__facts",
         `${utc(new Date(gantt.origin))} → ${run.status === "completed" ? utc(new Date(gantt.end)) : "now"} · ${duration(total)}` +
           " · a bar is a session job (hover it for the time of each tier); a lane waits for the whole lane before it," +
-          " and two shards run at a time"
+          " two shards run at a time, and the web-UI sessions of both lanes come last, one at a time"
       )
     );
     const chart = el("div", "e2e-nightly__gantt");

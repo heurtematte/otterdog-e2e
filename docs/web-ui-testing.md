@@ -197,7 +197,8 @@ code runs). `doctor` reports the installed builds.
 ### CI
 
 `.github/workflows/e2e-webui.yml` (dispatch, or the nightly `webui` job when the repository variable
-`E2E_WEB_UI_ENABLED` is `true`, for the instances of `E2E_WEB_UI_TARGETS`, default `["free"]`):
+`E2E_WEB_UI_ENABLED` is `true`, for the instances of `E2E_WEB_UI_TARGETS`, default `["free"]`, with the SUTs of the
+two nightly lanes: `release:latest`, then `branch:main`, after the other sessions of the night):
 
 * its `target` input is one instance or a comma separated list of at most 8, each in the allowlist `E2E_INSTANCES`
   (else `E2E_TARGETS`, else `["free", "team", "enterprise"]`): the instances of `E2E_WEB_UI_TARGETS` must be in it too;
@@ -205,8 +206,8 @@ code runs). `doctor` reports the installed builds.
   specs;
 * the `webui` job runs once per instance (a matrix with `max-parallel: 1`: one instance at a time, since every
   session logs a bot in from the shared runner IP ranges; a failing instance does not cancel the others; the nightly
-  `webui` job, which calls this workflow once per instance of `E2E_WEB_UI_TARGETS`, runs one instance at a time
-  too), in the
+  `webui` job, which calls this workflow once per SUT and instance of `E2E_WEB_UI_TARGETS`, runs one session at a
+  time too), in the
   environment **`e2e-<instance>-webui`**, the only one holding `E2E_ADMIN_PASSWORD` and `E2E_ADMIN_TOTP_SEED` (plus
   `E2E_ADMIN_TOKEN`, optionally `E2E_ORACLE_TOKEN`, and the variables of `e2e-<instance>`, optionally
   `E2E_ADMIN_USERNAME` and `E2E_WEB_LOGIN_SPACING`). Protect it like `e2e-<instance>` (deployment branches: `main`
@@ -256,8 +257,9 @@ E2E_WEB_LOGIN=1 E2E_ALLOW_WEB_UI=1 otterdog-acceptance run --target free --suite
 | web-login (local) | 1 |
 
 About a dozen logins per run, at least 32 s apart: 6 to 7 minutes of spacing plus the browser runs (each web command
-starts Firefox and loads several settings pages), 15 to 25 minutes in total. REST usage is negligible. The tier runs
-nightly at most; `run.json` (`web_ui`) records the logins and the time spent waiting for the gate.
+starts Firefox and loads several settings pages), 15 to 25 minutes in total. REST usage is negligible. The nightly
+runs the tier twice, one SUT after the other (`release:latest`, then `branch:main`): about two dozen logins of the bot
+per night; `run.json` (`web_ui`) records the logins and the time spent waiting for the gate.
 
 ## Risks
 

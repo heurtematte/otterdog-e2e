@@ -169,7 +169,8 @@
 }
 
 .e2e-nightly__gantt-label {
-  flex: 0 0 10rem;
+  /* "release:latest · web-UI org-level" in full */
+  flex: 0 0 12.5rem;
   padding-right: 0.5rem;
   overflow: hidden;
   white-space: nowrap;

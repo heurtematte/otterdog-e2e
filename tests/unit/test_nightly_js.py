@@ -22,6 +22,7 @@ NAMES = [
     "release:latest (repos) / e2e repos (release:latest, trusted)",
     "branch:main vs release:latest (free) / e2e free (branch:main, trusted)",
     "web-UI tier (release:latest) (org-level) / web-UI org-level (release:latest)",
+    "web-UI tier branch:main (org-level) / web-UI org-level (branch:main)",
     "release:latest (free) / classify the SUT (no secrets)",
     "branch:main vs release:latest",
 ]
@@ -120,6 +121,45 @@ def test_cells_prefer_the_session_job() -> None:
         "lanes": [["release:latest", [["repos", jobs[1]["name"], "running"]]]],
         "skipped": ["branch:main vs release:latest"],
     }
+
+
+def test_web_ui_sessions_are_cells_of_the_lane_of_their_sut() -> None:
+    """The web-UI tier of a SUT ("web-UI tier branch:main") is a column of the lane of that SUT ("web-UI <shard>"),
+    live and in the history (older runs included); a web-UI matrix skipped as a whole marks the web-UI columns."""
+    jobs = [
+        {"name": "release:latest (org-level) / e2e org-level (release:latest, trusted)", "conclusion": "success"},
+        {"name": "web-UI tier release:latest (org-level) / web-UI org-level (release:latest)", "conclusion": "success"},
+        {"name": "web-UI tier branch:main (org-level) / web-UI org-level (branch:main)", "status": "in_progress"},
+        {"name": "web-UI tier ${{ matrix.sut }} (${{ fromJSON(vars.X)[matrix.target] }})", "conclusion": "skipped"},
+    ]
+    found = node(
+        f"(() => {{ const cells = api.cellsOf({json.dumps(jobs)}, {{}});"
+        " return {lanes: [...cells.lanes].map(([lane, row]) => [lane, [...row].map(([shard, job]) =>"
+        " [shard, job.name])]), skipped: [...cells.skipped]}; })()"
+    )
+    assert found == {
+        "lanes": [
+            ["release:latest", [["org-level", jobs[0]["name"]], ["web-UI org-level", jobs[1]["name"]]]],
+            ["branch:main vs release:latest", [["web-UI org-level", jobs[2]["name"]]]],
+        ],
+        "skipped": ["web-UI"],
+    }
+    runs = [
+        {
+            "id": 1,
+            "jobs": [
+                {"lane": "web-UI tier release:latest", "shard": "org-level", "job": "web-UI org-level (latest)"},
+                {"lane": "release:latest", "shard": "repos", "job": "e2e repos (release:latest, trusted)"},
+            ],
+        }
+    ]
+    placed = node(f"api.placeRuns({json.dumps(runs)})")
+    assert [(job["lane"], job["shard"], job["job"]) for job in placed[0]["jobs"]] == [
+        ("release:latest", "web-UI org-level", "web-UI org-level (latest)"),
+        ("release:latest", "repos", "e2e repos (release:latest, trusted)"),
+    ]
+    assert placed[0]["id"] == 1 and runs[0]["jobs"][0]["lane"] == "web-UI tier release:latest", "a copy"
+    assert node('api.placeOf("web-UI tier tag:v1.7.0", "free")') == {"lane": "tag:v1.7.0", "shard": "web-UI free"}
 
 
 def test_counts_and_durations() -> None:

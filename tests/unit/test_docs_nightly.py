@@ -181,6 +181,10 @@ def test_parse_notice_reads_what_the_digest_writes(nightly: Any, tmp_path: Path)
             ("web-UI tier release:latest", "org-level", "web-UI org-level (release:latest)"),
         ),
         (
+            "web-UI tier branch:main (org-level) / web-UI org-level (branch:main)",
+            ("web-UI tier branch:main", "org-level", "web-UI org-level (branch:main)"),
+        ),
+        (
             "release:latest (free) / classify the SUT (no secrets)",
             ("release:latest", "free", "classify the SUT (no secrets)"),
         ),

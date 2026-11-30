@@ -582,8 +582,8 @@ gh workflow run e2e.yml -f target=free,acme-a -f sut=release:latest
 
 The `classify` job validates the list without secrets and outputs it as a JSON list; the `e2e` job (`webui` in
 `e2e-webui.yml`) is a matrix over it (`fail-fast: false`; `max-parallel: 1` for the web-UI lane, whose bot logins come
-from shared runner IP ranges, and likewise for the nightly `webui` matrix, which calls `e2e-webui.yml` once per
-instance): one job per instance, each in the environments and the concurrency group of its instance. For an
+from shared runner IP ranges, and likewise for the nightly `webui` matrix, which calls `e2e-webui.yml` once per SUT
+and instance): one job per instance, each in the environments and the concurrency group of its instance. For an
 untrusted SUT every job waits for the approval of its own `e2e-<instance>-untrusted` environment.
 
 **Missing environments.** When a job names an environment that does not exist, GitHub creates it on the fly, without

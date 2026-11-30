@@ -801,7 +801,7 @@ def test_an_orphaned_session_stops_before_the_sweep(name: str, job_id: str) -> N
     [
         ("nightly", "release", "release:latest ({shard})"),
         ("nightly", "main", "branch:main vs release:latest ({shard})"),
-        ("nightly", "webui", "web-UI tier release:latest ({shard})"),
+        ("nightly", "webui", "web-UI tier ${{{{ matrix.sut }}}} ({shard})"),
         ("e2e", "e2e", "e2e {shard} (${{{{ needs.classify.outputs.sut }}}}, ${{{{ needs.classify.outputs.trust }}}})"),
         ("e2e-webui", "webui", "web-UI {shard} (${{{{ needs.classify.outputs.sut }}}})"),
         ("janitor", "janitor", "janitor {shard}"),

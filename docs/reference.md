@@ -105,7 +105,7 @@ scratch directory below `E2E_CACHE_DIR`, which is deleted at session end (unless
 | `e2e.yml` | dispatch, reusable | one live session per instance (`target`: one instance or a comma list, allowlist `E2E_INSTANCES`): `classify` (no secrets) then one `e2e` job per instance in the `e2e-<instance>` or `e2e-<instance>-untrusted` environment |
 | `e2e-otterdog-pr.yml` | dispatch only | validates `pr` and the 40-hex `sha`, then calls `e2e.yml` with `pr:<n>@<sha>` and base `auto` |
 | `e2e-webui.yml` | dispatch, reusable | the web-UI tier of a trusted SUT on one or several instances (one at a time), in the `e2e-<instance>-webui` environment (the only one holding the bot's password and TOTP seed) |
-| `nightly.yml` | schedule | per enabled instance (`E2E_TARGETS`): `release:latest`, then `branch:main` with a differential against `release:latest`; the web-UI lane when `E2E_WEB_UI_ENABLED` is `true` (one instance at a time) |
+| `nightly.yml` | schedule | per enabled instance (`E2E_TARGETS`): `release:latest`, then `branch:main` with a differential against `release:latest`; then the web-UI tier with `release:latest` and `branch:main` when `E2E_WEB_UI_ENABLED` is `true` (one session at a time) |
 | `janitor.yml` | every 6 hours | a `check` job (no environment, no secrets) refuses `E2E_ORG`, `E2E_ORG_ID` and `E2E_PROFILE` as repository or organization variables, then sweeps leftovers of old runs on every enabled instance |
 | `docs.yml` | push to main and pull requests changing the documentation, dispatch, the end of every nightly | strict Zensical build of the documentation site (staged by `docs_site.py`); on main, first collects the history of the [nightly dashboard](nightly.md) (`docs_nightly.py`), then deploys the site to GitHub Pages (no secrets) |
 
