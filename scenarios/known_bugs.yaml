@@ -1115,13 +1115,14 @@
 
 - id: KB-091
   title: creating a repository that names a code security configuration fails before its settings are applied, because the wait for the attachment raises on the first answer of GET /repos/{owner}/{repo}/code-security-configuration that is not a 200 (an empty answer while the attachment is pending)
-  status: suspected
+  status: fixed
   evidence:
     - otterdog/providers/github/rest/repo_client.py:330-341
     - otterdog/providers/github/rest/repo_client.py:353-360
     - "e2e: scenarios/cli/code-security/configuration.yaml (step attach-new-repository declares the bug)"
-  upstream: null
-  fixed_in: null
+    - "e2e: scenarios/cli/code-security/attach-several-repositories.yaml (regression of #972: several repositories attached in one apply, the 409 that followed the failed wait)"
+  upstream: https://github.com/eclipse-csi/otterdog/pull/972
+  fixed_in: 1.9.0
   scenarios: []
 
 - id: KB-092

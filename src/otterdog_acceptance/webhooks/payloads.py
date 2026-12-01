@@ -15,9 +15,9 @@ action and sender (the handler reads installation.id). Real GitHub payloads carr
 few that make logs and EVENT_DESCRIPTIONS readable (urls, pusher, zen, ...).
 
 Caution: a queued workflow_job of a restricted runner ('macos...large') makes the webapp CANCEL that run id in that
-repository on GitHub when the org's macos_large_runners policy denies it, and a successful workflow_run matching the
-dependency_track_upload policy makes it download the run's artifacts: inject them for run repositories (e2e names)
-and run ids of this run only.
+repository on GitHub when the org's macos_large_runners policy denies it, and on webapps before 1.9.0 (#944) a
+successful workflow_run matching a dependency_track_upload policy makes it download the run's artifacts: inject them
+for run repositories (e2e names) and run ids of this run only.
 """
 
 from __future__ import annotations

@@ -1,0 +1,207 @@
+# Regression: one apply attaches a code security configuration to several repositories (#972, v1.9.0).
+id: regression.code-security-attach-several-repositories
+title: Attach a code security configuration to several existing and new repositories in one apply
+description: |
+  PR https://github.com/eclipse-csi/otterdog/pull/972 ("wait for pending code security attachments and retry on 409",
+  f342018, released in v1.9.0). otterdog attaches the configuration of each repository on its own (POST
+  /orgs/{org}/code-security/configurations/{id}/attach, org_client.py:514-543 at v1.9.0), then waits for the attachment
+  (GET /repos/{owner}/{repo}/code-security-configuration, repo_client.py:362-393, 10 tries). GitHub answers 204 until it
+  processes an accepted attachment and the wait raised on it (KB-091), so the attachment of the next repository reached
+  GitHub while the previous enablement was still running and was refused with 409 "Another enablement event is in
+  progress. Applying this configuration is not available until it's finished.": an apply attaching N repositories
+  attached about half of them and reported an error for each one (seen on an Eclipse organization with 7 repositories).
+  Known-bad: v1.8.0 and every release since #892. cli.code-security.configuration attaches a single new repository per
+  apply, which shows the 204 (KB-091) but never the 409.
+  The journey attaches three existing repositories in one apply (Repository._attach_code_security_configuration),
+  then creates two repositories naming the configuration in one apply (the creation path attaches and waits the same
+  way), changes the configuration while the five repositories are attached (the PATCH waits until GitHub applied it
+  to them, org_client.py:458-497), and deletes it (apply -d: GitHub detaches the repositories, which keep a null
+  reference, null never detaches). Each step asserts its requests (apply.api), that the apply reports no attachment
+  error, the attachments (oracle) and the convergence of the next plan. The configuration keeps both GitHub Advanced
+  Security products disabled (valid on every plan) and enables Dependabot alerts.
+  Variants left out: an archived repository is unarchived before its attachment (its own PATCH, not the path of this
+  fix); a private repository only adds the cost warning of a licensed configuration. The repositories are removed by
+  the cleanup, like the one of cli.code-security.configuration.
+  org_level: the plans list every organization configuration (the test organization must hold no foreign one), full
+  baseline reset as cleanup; the janitor sweeps run-named configurations. Released in v1.9.0: fixed_in skips the
+  scenario on older SUTs.
+priority: P1
+org_level: true
+fixed_in: "1.9.0"
+tags: [code-security, repo, regression]
+references:
+  - pr: 972
+    note: >-
+      "fix(rest): wait for pending code security attachments and retry on 409" (f342018, v1.9.0): the wait of an
+      attachment reads 204 as "not attached yet", and an attachment refused with 409 is sent again once per second
+      (30 tries); several repositories attached or created with a configuration in one apply are all attached
+steps:
+  - name: create
+    fragments:
+      extra: &config
+        - |-
+          code_security_configurations: [
+            orgs.newOrgCodeSecurityConfiguration('{{ p }}-csa') {
+              description: 'otterdog e2e: attached to several repositories',
+              dependabot_alerts: 'enabled',
+            },
+          ]
+      repositories:
+        - "orgs.newRepo('{{ p }}-csa-1') { description: 'otterdog e2e: several attachments 1' }"
+        - "orgs.newRepo('{{ p }}-csa-2') { description: 'otterdog e2e: several attachments 2' }"
+        - "orgs.newRepo('{{ p }}-csa-3') { description: 'otterdog e2e: several attachments 3' }"
+    plan:
+      expect: changes
+      contains:
+        - '+ add org_code_security_configuration[name="{{ p }}-csa"]'
+        - '+ add repository[name="{{ p }}-csa-1"]'
+        - '+ add repository[name="{{ p }}-csa-2"]'
+        - '+ add repository[name="{{ p }}-csa-3"]'
+      counts: {add: 4, change: 0, delete: 0}
+    apply:
+      api:
+        sent:
+          - 'POST /orgs/{org}/code-security/configurations'
+          - 'POST /orgs/{org}/repos'
+        not_sent:
+          - 'POST /orgs/{org}/code-security/configurations/{id}/attach'
+    state:
+      - kind: code_security_configuration
+        name: "{{ p }}-csa"
+        match: {description: "otterdog e2e: attached to several repositories", dependabot_alerts: enabled}
+
+  - name: attach-existing
+    fragments:
+      extra: *config
+      repositories: &existing
+        - "orgs.newRepo('{{ p }}-csa-1') { description: 'otterdog e2e: several attachments 1', code_security_configuration: '{{ p }}-csa' }"
+        - "orgs.newRepo('{{ p }}-csa-2') { description: 'otterdog e2e: several attachments 2', code_security_configuration: '{{ p }}-csa' }"
+        - "orgs.newRepo('{{ p }}-csa-3') { description: 'otterdog e2e: several attachments 3', code_security_configuration: '{{ p }}-csa' }"
+    plan:
+      expect: changes
+      contains:
+        - '~ repository[name="{{ p }}-csa-1"]'
+        - '~ repository[name="{{ p }}-csa-2"]'
+        - '~ repository[name="{{ p }}-csa-3"]'
+        - code_security_configuration
+      not_contains: [dependabot_alerts_enabled]
+      counts: {add: 0, change: 3, delete: 0}
+    apply:
+      not_contains: &no-attachment-error
+        - failed retrieving the code security configuration
+        - failed to attach code security configuration
+        - Another enablement event is in progress
+        - code security configuration not attached
+      api:
+        sent:
+          - 'POST /orgs/{org}/code-security/configurations/{id}/attach'
+        not_sent:
+          - 'POST /orgs/{org}/repos'
+          - 'PATCH /orgs/{org}/code-security/configurations/{id}'
+    state:
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-1"
+        match: {configuration: {name: "{{ p }}-csa"}}
+        timeout: 120
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-2"
+        match: {configuration: {name: "{{ p }}-csa"}}
+        timeout: 120
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-3"
+        match: {configuration: {name: "{{ p }}-csa"}}
+        timeout: 120
+
+  - name: create-attached
+    fragments:
+      extra: *config
+      repositories: &all
+        - "orgs.newRepo('{{ p }}-csa-1') { description: 'otterdog e2e: several attachments 1', code_security_configuration: '{{ p }}-csa' }"
+        - "orgs.newRepo('{{ p }}-csa-2') { description: 'otterdog e2e: several attachments 2', code_security_configuration: '{{ p }}-csa' }"
+        - "orgs.newRepo('{{ p }}-csa-3') { description: 'otterdog e2e: several attachments 3', code_security_configuration: '{{ p }}-csa' }"
+        - "orgs.newRepo('{{ p }}-csa-4') { description: 'otterdog e2e: several attachments 4', code_security_configuration: '{{ p }}-csa' }"
+        - "orgs.newRepo('{{ p }}-csa-5') { description: 'otterdog e2e: several attachments 5', code_security_configuration: '{{ p }}-csa' }"
+    plan:
+      expect: changes
+      contains:
+        - '+ add repository[name="{{ p }}-csa-4"]'
+        - '+ add repository[name="{{ p }}-csa-5"]'
+      not_contains: [dependabot_alerts_enabled]
+      counts: {add: 2, change: 0, delete: 0}
+    apply:
+      not_contains: *no-attachment-error
+      api:
+        sent:
+          - 'POST /orgs/{org}/repos'
+          - 'POST /orgs/{org}/code-security/configurations/{id}/attach'
+    state:
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-4"
+        match: {configuration: {name: "{{ p }}-csa"}}
+        timeout: 120
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-5"
+        match: {configuration: {name: "{{ p }}-csa"}}
+        timeout: 120
+
+  - name: change-attached
+    fragments:
+      extra:
+        - |-
+          code_security_configurations: [
+            orgs.newOrgCodeSecurityConfiguration('{{ p }}-csa') {
+              description: 'otterdog e2e: changed while attached',
+              dependabot_alerts: 'enabled',
+              dependabot_security_updates: 'enabled',
+            },
+          ]
+      repositories: *all
+    plan:
+      expect: changes
+      contains:
+        - '~ org_code_security_configuration[name="{{ p }}-csa"]'
+        - '"disabled" -> "enabled"'
+      counts: {add: 0, change: 1, delete: 0}
+    apply:
+      not_contains: *no-attachment-error
+      api:
+        sent:
+          - 'PATCH /orgs/{org}/code-security/configurations/{id}'
+        not_sent:
+          - 'POST /orgs/{org}/code-security/configurations/{id}/attach'
+          - 'PUT /orgs/{org}/code-security/configurations/{id}/defaults'
+    state:
+      - kind: code_security_configuration
+        name: "{{ p }}-csa"
+        match: {description: "otterdog e2e: changed while attached", dependabot_security_updates: enabled}
+        timeout: 120
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-1"
+        match: {configuration: {name: "{{ p }}-csa"}}
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-5"
+        match: {configuration: {name: "{{ p }}-csa"}}
+
+  - name: delete
+    fragments:
+      repositories:
+        - "orgs.newRepo('{{ p }}-csa-1') { description: 'otterdog e2e: several attachments 1' }"
+        - "orgs.newRepo('{{ p }}-csa-2') { description: 'otterdog e2e: several attachments 2' }"
+        - "orgs.newRepo('{{ p }}-csa-3') { description: 'otterdog e2e: several attachments 3' }"
+        - "orgs.newRepo('{{ p }}-csa-4') { description: 'otterdog e2e: several attachments 4' }"
+        - "orgs.newRepo('{{ p }}-csa-5') { description: 'otterdog e2e: several attachments 5' }"
+    plan:
+      expect: changes
+      contains: ['- remove org_code_security_configuration[name="{{ p }}-csa"]']
+      not_contains: ['~ repository[name="{{ p }}-csa-']
+      counts: {add: 0, change: 0, delete: 1}
+    apply:
+      delete: true
+      api:
+        sent:
+          - 'DELETE /orgs/{org}/code-security/configurations/{id}'
+        not_sent:
+          - 'PUT /orgs/{org}/code-security/configurations/{id}/defaults'
+          - 'DELETE /repos/{owner}/{repo}'
+    state:
+      - {kind: code_security_configuration, name: "{{ p }}-csa", absent: true}

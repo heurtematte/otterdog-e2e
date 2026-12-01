@@ -1,0 +1,7 @@
+# otterdog-acceptance @RUN@: a dependency_track_upload policy, the type otterdog#944 removed in v1.9.0 (W-POL-LOAD).
+# Configs and config repositories may still hold such a file: the webapp has to ignore it and load the other policies.
+type: dependency_track_upload
+name: e2e @RUN@ @SCOPE@ dependency-track leftover
+config:
+  artifact_name: e2e-@RUN@-@SCOPE@-sbom
+  workflow_filter: e2e-@RUN@-@SCOPE@-filter

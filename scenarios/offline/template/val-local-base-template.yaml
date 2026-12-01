@@ -40,7 +40,7 @@ references:
       - {step: template-directory-contains-the-organization, kind: cli, key: show}
   - pr: 947
     note: >-
-      "feat: manage the actions policies of organizations and repositories" (head c67a7f0, squash 639eaea, unreleased:
+      "feat: manage the actions policies of organizations and repositories" (head c67a7f0, squash 639eaea, released in
       1.9.0): the packaged template gains newOrgActionsPolicy, newRepoActionsPolicy and actions_policies: [] in newOrg
       and newRepo, so the show-default of the step linking the packaged template prints them (as O-SHOW-DEFAULT); every
       other step must not change.

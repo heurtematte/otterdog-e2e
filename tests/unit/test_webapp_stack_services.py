@@ -1,15 +1,13 @@
-"""WebappStack fail-fast and configuration helpers: single services, environment-override restarts, the dtrack profile.
+"""WebappStack fail-fast and configuration helpers: single services, environment-override restarts, the leases.
 
 docker is never run (procs.run is replaced). Verified for real against the webapp image of otterdog main 9bdeb75 in
 local docker (dummy credentials): mongodb stopped -> a pull_request delivery answers 500 and the webapp logs "failed to
 process webhook delivery <id> ..."; restart_webapp with GITHUB_WEBHOOK_ENDPOINT=/e2e/hooks moves the receiver (old
-path 404), the container sees the overrides, the override file holds no value; the dtrack profile starts the mock,
-published on 127.0.0.1 only.
+path 404), the container sees the overrides, the override file holds no value.
 """
 
 from __future__ import annotations
 
-import stat
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -25,18 +23,14 @@ from otterdog_acceptance.webapp import stack as stack_module
 from otterdog_acceptance.webapp.api import WebappApi
 from otterdog_acceptance.webapp.stack import (
     COMPOSE_VARIABLES,
-    DTRACK_INTERNAL_URL,
     LEASE_HOLDER,
     SERVICES,
     WEBAPP_ENV_OVERRIDES,
-    DtrackMock,
     WebappSettings,
     WebappStack,
     WebappStackError,
     check_env_overrides,
     dummy_webapp_settings,
-    parse_published_address,
-    read_dtrack_mock,
 )
 
 PORT = 5988
@@ -47,7 +41,7 @@ FAKE_PEM = "-----BEGIN RSA PRIVATE KEY-----\nMIIEservicesunittest\n-----END RSA 
 class FakeDocker:
     """Records procs.run calls; answers per compose subcommand (the first argument after the global options)."""
 
-    GLOBAL_OPTIONS = ("--project-name", "--project-directory", "--env-file", "--file", "--profile")
+    GLOBAL_OPTIONS = ("--project-name", "--project-directory", "--env-file", "--file")
 
     def __init__(self) -> None:
         """No calls yet; every subcommand succeeds with empty output. An answer is one (code, stdout, stderr), or a
@@ -129,122 +123,17 @@ def up(tmp_path: Path, docker: FakeDocker) -> WebappStack:
     return stack
 
 
-# --- dtrack profile ------------------------------------------------------------------------------------------------
-def test_default_stack_has_no_profile_and_no_mock_url(tmp_path: Path, docker: FakeDocker) -> None:
-    """Without the mock: no --profile, DEPENDENCY_TRACK_URL stays at the unreachable default."""
+# --- compose environment ------------------------------------------------------------------------------------------
+def test_compose_runs_without_profiles_and_dependency_track_variables(tmp_path: Path, docker: FakeDocker) -> None:
+    """The Dependency-Track mock is gone with otterdog#944 (v1.9.0): no compose profile, no variable of it; the compose
+    file sets the dummy DEPENDENCY_TRACK_URL/TOKEN the older webapps need to boot."""
     stack = make_stack(tmp_path)
     env = stack.compose_environment()
-    assert set(env) == set(COMPOSE_VARIABLES)
-    assert env["E2E_DEPENDENCY_TRACK_URL"] == "http://127.0.0.1:9" and env["E2E_DTRACK_MOCK_STATUS"] == "200"
-    assert env["E2E_DTRACK_MOCK_IMAGE"] == "python:3.12-alpine"
+    assert set(env) <= set(COMPOSE_VARIABLES)
+    assert not [name for name in env if "TRACK" in name]
     stack.up(timeout=60)
-    assert "--profile" not in docker.options() and not stack.dtrack_enabled
-    with pytest.raises(WebappStackError):
-        stack.dtrack()
-
-
-def test_stack_with_the_mock_starts_the_profile(tmp_path: Path, docker: FakeDocker) -> None:
-    """dtrack_mock=True: --profile dtrack on every call, the webapp points at the mock, down keeps the profile."""
-    stack = make_stack(tmp_path, dtrack_mock=True, dtrack_status=503)
-    env = stack.compose_environment()
-    assert env["E2E_DEPENDENCY_TRACK_URL"] == DTRACK_INTERNAL_URL == "http://dtrack-mock:8080"
-    assert env["E2E_DTRACK_MOCK_STATUS"] == "503"
-    stack.up(timeout=60)
-    assert docker.options()[-4:-2] == ["--profile", "dtrack"]
-    docker.answers["port"] = (0, "127.0.0.1:49153\n", "")
-    client = stack.dtrack()
-    assert isinstance(client, DtrackMock) and client.base_url == "http://127.0.0.1:49153"
-    assert docker.commands()[-1] == ["port", "dtrack-mock", "8080"]
-    assert stack.dtrack() is client and len(docker.calls) == 2  # the port is read once
     stack.down()
-    assert docker.commands()[-1][0] == "down" and docker.options()[-4:-2] == ["--profile", "dtrack"]
-    stack.up(timeout=60)
-    docker.answers["port"] = (0, "127.0.0.1:49154\n", "")
-    assert stack.dtrack().base_url == "http://127.0.0.1:49154"  # a new container, a new port
-
-
-def test_offline_settings_can_enable_the_mock(tmp_path: Path) -> None:
-    """dummy_webapp_settings(dtrack_mock=True); an initial mock status that is no HTTP status is refused."""
-    offline = dummy_webapp_settings(dtrack_mock=True)
-    assert offline.dtrack_mock is True and offline.dtrack_status == 200
-    broken = WebappSettings(**{**offline.__dict__, "dtrack_status": 42})
-    with pytest.raises(ValueError, match="dtrack_status"):
-        WebappStack(
-            broken, verified=None, image="x", run_ctx=make_run_context(), scratch=tmp_path, artifacts_dir=tmp_path
-        )
-
-
-def test_enable_dtrack_mock_on_a_running_stack(
-    up: WebappStack, docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """enable_dtrack_mock: up --force-recreate dtrack-mock webapp with the profile and the mock URL, then the client
-    answers ``status``; a second call reuses everything."""
-    configured: list[int] = []
-    monkeypatch.setattr(DtrackMock, "set_response", lambda self, status=200, body=None: configured.append(status) or {})
-    docker.answers["port"] = (0, "127.0.0.1:40000\n", "")
-    client = up.enable_dtrack_mock(status=500, timeout=90)
-    recreate = docker.commands()[1]
-    assert recreate == [
-        "up",
-        "--detach",
-        "--wait",
-        "--wait-timeout",
-        "90",
-        "--no-deps",
-        "--force-recreate",
-        "dtrack-mock",
-        "webapp",
-    ]
-    assert docker.options(1)[-4:-2] == ["--profile", "dtrack"]
-    assert docker.calls[1]["extra_env"]["E2E_DEPENDENCY_TRACK_URL"] == DTRACK_INTERNAL_URL
-    assert up.dtrack_enabled and client.base_url == "http://127.0.0.1:40000" and configured == [500]
-    up.enable_dtrack_mock()
-    assert len([c for c in docker.commands() if c[0] == "up"]) == 2 and configured == [500, 200]
-
-
-def test_enable_dtrack_mock_failure_rolls_back(up: WebappStack, docker: FakeDocker) -> None:
-    """A failed recreate leaves the mock disabled and reports the redacted stderr and the log tail."""
-    docker.answers["up"] = (1, "", "pull access denied for python")
-    with pytest.raises(WebappStackError, match="pull access denied"):
-        up.enable_dtrack_mock()
-    assert not up.dtrack_enabled
-    assert "E2E_DEPENDENCY_TRACK_URL" in docker.calls[1]["extra_env"]
-
-
-def test_enable_dtrack_mock_needs_a_running_stack(tmp_path: Path, docker: FakeDocker) -> None:
-    """Nothing started: refused before any compose call."""
-    with pytest.raises(WebappStackError, match="not up"):
-        make_stack(tmp_path).enable_dtrack_mock()
-    assert docker.calls == []
-
-
-@pytest.mark.parametrize(
-    ("output", "address"),
-    [
-        ("127.0.0.1:32768\n", "127.0.0.1:32768"),
-        ("\n127.0.0.1:1\n", "127.0.0.1:1"),
-        ("localhost:8080", "127.0.0.1:8080"),
-    ],
-)
-def test_parse_published_address(output: str, address: str) -> None:
-    """docker compose port output: the last line, loopback only."""
-    assert parse_published_address(output) == address
-
-
-@pytest.mark.parametrize("output", ["", "0.0.0.0:32768", "192.168.1.2:80", "127.0.0.1:http"])
-def test_parse_published_address_refuses_other_bindings(output: str) -> None:
-    """No output, a public binding or garbage: WebappStackError."""
-    with pytest.raises(WebappStackError):
-        parse_published_address(output)
-
-
-def test_write_files_installs_the_mock_script(tmp_path: Path) -> None:
-    """dtrack_mock.py is written next to the compose file (0644, readable by the mock's container user)."""
-    stack = make_stack(tmp_path)
-    stack.write_files()
-    assert stack.dtrack_mock_file.read_text() == read_dtrack_mock()
-    assert stat.S_IMODE(stack.dtrack_mock_file.stat().st_mode) == 0o644
-    assert "def make_server" in read_dtrack_mock() and not stack.override_file.exists()
+    assert all("--profile" not in docker.options(index) for index in range(len(docker.calls)))
 
 
 # --- single services -----------------------------------------------------------------------------------------------
@@ -283,12 +172,11 @@ def test_stop_waits_until_the_service_no_longer_runs(
 
 
 def test_service_names_and_state(up: WebappStack, docker: FakeDocker, tmp_path: Path) -> None:
-    """Unknown services and the mock without its profile are refused; a stack that is not up refuses too."""
-    assert set(SERVICES) == {"webapp", "mongodb", "redis", "dtrack-mock"}
-    with pytest.raises(ValueError):
-        up.stop_service("postgres")
-    with pytest.raises(ValueError, match="not enabled"):
-        up.start_service("dtrack-mock")
+    """Unknown services are refused (the Dependency-Track mock too); a stack that is not up refuses too."""
+    assert set(SERVICES) == {"webapp", "mongodb", "redis"}
+    for unknown in ("postgres", "dtrack-mock"):
+        with pytest.raises(ValueError):
+            up.stop_service(unknown)
     with pytest.raises(WebappStackError, match="not up"):
         make_stack(tmp_path / "other").stop_service("redis")
 
@@ -382,8 +270,6 @@ def test_check_env_overrides_accepts_the_allowlist() -> None:
         "GITHUB_WEBHOOK_SYNC_CONTEXT": "e2e/sync",
         "BLUEPRINT_CHECK_INTERVAL": "3600",
         "PULL_REQUEST_STATISTICS_CACHE_TTL": "0",
-        "DEPENDENCY_TRACK_URL": "http://dtrack-mock:8080",
-        "DEPENDENCY_TRACK_TOKEN": "e2e-dummy-other",
         "PROJECTS_BASE_URL": "https://otterdog-e2e.invalid/p/",
         "DEBUG": "False",
         "CACHE_CONTROL": "",
@@ -396,8 +282,6 @@ def test_check_env_overrides_accepts_the_allowlist() -> None:
     }
     assert set(values) == set(WEBAPP_ENV_OVERRIDES)
     assert check_env_overrides(values) == values
-    for url in ("http://127.0.0.1:9", "http://localhost:1", "http://dtrack.e2e.invalid/x"):
-        check_env_overrides({"DEPENDENCY_TRACK_URL": url})
 
 
 @pytest.mark.parametrize(
@@ -412,16 +296,15 @@ def test_check_env_overrides_accepts_the_allowlist() -> None:
         {"GITHUB_ADMIN_TEAMS": 3},
         {"GITHUB_WEBHOOK_ENDPOINT": "github-webhook"},
         {"GITHUB_WEBHOOK_ENDPOINT": "/a b"},
-        {"DEPENDENCY_TRACK_URL": "https://dependencytrack.example.org"},
-        {"DEPENDENCY_TRACK_URL": "ftp://127.0.0.1"},
-        {"DEPENDENCY_TRACK_TOKEN": "odt_realLookingToken"},
+        {"DEPENDENCY_TRACK_URL": "http://127.0.0.1:9"},
+        {"DEPENDENCY_TRACK_TOKEN": "e2e-dummy-other"},
         {"GITHUB_OAUTH_CLIENT_ID": "Iv1.0123456789abcdef"},
         {"GITHUB_OAUTH_CLIENT_SECRET": "0123456789abcdef0123456789abcdef01234567"},
     ],
 )
 def test_check_env_overrides_refuses(env: dict[str, Any]) -> None:
-    """Secrets, the App, MongoDB/Redis/ghproxy, multi-line values, bad endpoints, foreign Dependency-Track URLs and
-    non-dummy tokens are refused."""
+    """Secrets, the App, MongoDB/Redis/ghproxy, multi-line values, bad endpoints, the Dependency-Track settings (no
+    test overrides them since otterdog#944) and non-dummy OAuth values are refused."""
     with pytest.raises(ValueError):
         check_env_overrides(env)
 

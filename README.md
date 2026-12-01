@@ -126,7 +126,7 @@ with their reproductions, and the tests that reproduce one assert the correct be
 while it is open. The `summary.md` of every run has a "Coverage matrix" section: the shares of the tiers it ran and
 the features it exercised.
 
-Not covered (future work): a ghproxy mock (a Dependency-Track mock exists: compose profile `dtrack`), MongoDB
+Not covered (future work): a ghproxy mock, MongoDB
 inspection, tunnels (only the pull relay and a loopback external webapp exist), a Helm/Kubernetes lane, GitHub
 Enterprise Server, ghe.com and Enterprise Managed Users, `repository_dispatch` triggers. The harness never automates a
 browser itself: the web-UI tier lets otterdog's own Playwright client do it.

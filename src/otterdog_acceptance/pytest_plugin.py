@@ -14,8 +14,7 @@ recorded by the tier when its own restore could not be verified.
 
 Webapp tier extras: the identity mutator fixtures (``outsider_mutator``, ``approver_mutator``, ``contributor_mutator``
 = the author identity, a contributors-team member) gate on their identity like ``identities(...)``; the compose-only
-fixtures (``webapp_stack``, ``webapp_env``, ``dtrack_mock``) skip unless the webapp runs in the compose stack; a
-selected item using ``dtrack_mock`` starts the stack with the Dependency-Track mock; ``blueprints`` gives a
+fixtures (``webapp_stack``, ``webapp_env``) skip unless the webapp runs in the compose stack; ``blueprints`` gives a
 blueprints.BlueprintHelper whose definitions, remediation PRs and workflow runs are cleaned up after the test;
 ``webapp_otterdog_json`` publishes otterdog.json with per-org team overrides and restores it after the test.
 
@@ -89,7 +88,7 @@ if TYPE_CHECKING:
     from otterdog_acceptance.sut.image import BuiltImage
     from otterdog_acceptance.sut.template import TemplateRef
     from otterdog_acceptance.webapp.api import WebappApi
-    from otterdog_acceptance.webapp.stack import DtrackMock, ExternalWebapp, WebappStack
+    from otterdog_acceptance.webapp.stack import ExternalWebapp, WebappStack
     from otterdog_acceptance.webhooks.injector import WebhookInjector
     from otterdog_acceptance.webhooks.relay import DeliveryRelay
 
@@ -205,8 +204,7 @@ FIXTURE_IDENTITIES: dict[str, str] = {
     "approver_mutator": "approver",
     "contributor_mutator": "author",
 }
-COMPOSE_FIXTURES = frozenset({"webapp_stack", "webapp_env", "dtrack_mock"})  # need the compose webapp stack
-DTRACK_FIXTURE = "dtrack_mock"
+COMPOSE_FIXTURES = frozenset({"webapp_stack", "webapp_env"})  # need the compose webapp stack
 
 
 def _runner_stdout() -> int | None:
@@ -778,7 +776,7 @@ def _webapp_gate(item: pytest.Item, context: E2EContext) -> str | None:
 
 
 def _compose_gate(item: pytest.Item, context: E2EContext) -> str | None:
-    """Compose-only fixtures (webapp_stack, webapp_env, dtrack_mock) need the relay transport and docker."""
+    """Compose-only fixtures (webapp_stack, webapp_env) need the relay transport and docker."""
     used = sorted(COMPOSE_FIXTURES & set(getattr(item, "fixturenames", ())))
     if not used:
         return None
@@ -851,8 +849,6 @@ def pytest_runtestloop(session: pytest.Session) -> None:
     if context is None:
         return
     context.extras["notify"] = functools.partial(_terminal_line, session)  # rate-limit pauses (pause_for_rate_limit)
-    if needs_dtrack_mock(session.items):
-        context.extras["dtrack_mock"] = True  # E2EContext.webapp_deployment starts the stack with the mock
     roles, images = suts_to_prepare(session.items)
     if images and not context.docker_available():
         images = []
@@ -888,15 +884,6 @@ def _go_live_before_items(session: pytest.Session, context: E2EContext) -> float
     if context.live_error:
         _terminal_line(session, f"otterdog-acceptance: live session unavailable: {context.live_error}")
     return round(time.monotonic() - started, 3)
-
-
-def needs_dtrack_mock(items: Sequence[pytest.Item]) -> bool:
-    """True when a runnable e2e item uses the dtrack_mock fixture (the compose stack then starts the mock with the
-    webapp instead of recreating it later)."""
-    return any(
-        is_e2e(item) and not _statically_skipped(item) and DTRACK_FIXTURE in getattr(item, "fixturenames", ())
-        for item in items
-    )
 
 
 def web_browser_roles(items: Sequence[pytest.Item], context: E2EContext) -> list[str]:
@@ -1435,7 +1422,7 @@ def injector(e2e: E2EContext, webapp: WebappStack | ExternalWebapp) -> WebhookIn
 
 @pytest.fixture(scope="session")
 def webapp_stack(webapp: WebappStack | ExternalWebapp) -> WebappStack:
-    """The compose WebappStack of the session (stop_service, start_service, restart_webapp, dtrack); the compose gate
+    """The compose WebappStack of the session (stop_service, start_service, restart_webapp); the compose gate
     skips items using it with another transport."""
     from otterdog_acceptance.webapp.stack import WebappStack
 
@@ -1514,21 +1501,6 @@ def webapp_otterdog_json(
     if applied:
         e2e.publish_otterdog_json(template_ref)
         e2e.reload_webapp(webapp)
-
-
-@pytest.fixture
-def dtrack_mock(e2e: E2EContext, webapp: WebappStack | ExternalWebapp) -> Iterator[DtrackMock]:
-    """The Dependency-Track mock of the compose stack (DEPENDENCY_TRACK_URL of the webapp), emptied and answering 200
-    before and after the test."""
-    client: DtrackMock = _call("dtrack_mock", e2e.dtrack_mock, webapp)
-    client.clear()
-    client.set_response(200)
-    yield client
-    try:
-        client.set_response(200)
-        client.clear()
-    except Exception as exc:  # noqa: BLE001 - teardown of a mock: the next test resets it again
-        logger.warning("could not reset the Dependency-Track mock: %s", describe_error(exc))
 
 
 @pytest.fixture

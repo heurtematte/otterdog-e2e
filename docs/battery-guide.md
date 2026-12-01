@@ -476,7 +476,7 @@ the webapp reloaded); stale definitions of finished runs are removed first.
 
 - Definitions: `BlueprintDefinition.required_file(id, files=[RequiredFile(path, content, strict)], name_pattern=...)`,
   `.pin_workflow(...)`, `.append_configuration(condition=..., content=...)`, `.scorecard_integration(...)`;
-  `PolicyDefinition.macos_large_runners(allowed=...)`, `.dependency_track_upload(artifact_name, workflow_filter)`;
+  `PolicyDefinition.macos_large_runners(allowed=...)` (dependency_track_upload is gone since otterdog#944, v1.9.0);
   `add_blueprint(definition, scope="org"|"global")`, `add_policy(...)`, `add_definition_text(kind, slug, text)` for
   malformed files. Ids are `blueprints.blueprint_id(slug)` (`e2e-<run>-<slug>`); the webapp keeps one GLOBAL definition
   per type, so prefer org definitions.
@@ -486,11 +486,9 @@ the webapp reloaded); stale definitions of finished runs are removed first.
 - Remediation PRs: `wait_remediation_pr(repo, definition)`, `close_remediation_pr` (dismissal), `reopen_remediation_pr`
   (recreates the deleted branch first), `merge_remediation_pr` (config-repository PRs through the guarded flow).
 - Workflows (run repositories only): `add_workflow(repo, slug, content)`, `add_large_runner_workflow(repo)`,
-  `add_sbom_workflows(repo, artifact_name=...)`, `dispatch(repo, workflow)`, `wait_run(...)`, `cancel_run(...)`,
+  `dispatch(repo, workflow)`, `wait_run(...)`, `cancel_run(...)`,
   `wait_workflow_delivery("workflow_job"|"workflow_run", repo=..., run_id=...)`. A job on a macOS larger runner is
   refused where a runner could pick it up and bill it (`allow_billing=True` accepts it).
-- Dependency-Track: the `dtrack_mock` fixture (compose profile `dtrack`, `DEPENDENCY_TRACK_URL` points at it):
-  `uploads()`, `wait_uploads(...)`, `set_response(status)`.
 
 Needs of these outlines: the App permissions and events listed in the gap outline (contents and workflows write,
 `Workflow job` / `Workflow run` events) must be granted to the e2e App ([github-app.md](github-app.md)).
@@ -578,7 +576,7 @@ settings (no login) belongs to `tests/webapp/test_web_ui_flags.py`. Details: [we
 | every tier | `harness`, `run_ctx`, `e2e`, `sut`, `scenario_vars`, `fresh_workspace` |
 | offline | `offline_context`, `template_src`, `sut_history`, `offline_cli`, `vendored_cli`, `offline_engine` |
 | live | `target`, `identities`, `verified_org`, `oracle`, `mutator`, `mutators`, `capabilities`, `reset_sut`, `template_ref`, `renderer`, `workspace`, `otterdog`, `reset_cli`, `baseline`, `scenario_engine`; cli tier: `run_scenario`, `make_cli` |
-| webapp | `webapp`, `webapp_api`, `relay`, `config_flow`, `injector`, `app_auth`, `installation_id`, `webapp_image`, `webapp_case`, `webapp_scenario`, `webapp_stack`, `webapp_env`, `webapp_otterdog_json`, `dtrack_mock`, `blueprints`, `outsider_mutator`, `approver_mutator`, `contributor_mutator` |
+| webapp | `webapp`, `webapp_api`, `relay`, `config_flow`, `injector`, `app_auth`, `installation_id`, `webapp_image`, `webapp_case`, `webapp_scenario`, `webapp_stack`, `webapp_env`, `webapp_otterdog_json`, `blueprints`, `outsider_mutator`, `approver_mutator`, `contributor_mutator` |
 | webhooks | `webhook_helpers`, `org_level_reset` (+ the webapp ones) |
 | web_ui | `web_sut`, `web_reader`, `web_tier` |
 | differential | `base_sut`, `base_template_ref`, `change_spec`, `sut_pair` |
@@ -593,7 +591,7 @@ settings (no login) belongs to `tests/webapp/test_web_ui_flags.py`. Details: [we
 | GitHub writes | `Mutator` (run objects and run-branch PRs only; section 3.5) |
 | config PR workflow | `ConfigRepoFlow` (section 3.9) |
 | webhook payloads | `WebhookInjector`, `otterdog_acceptance.webhooks.payloads`, `DeliveryRelay.wait_event` / `replay` |
-| the webapp | `WebappStack`, `WebappApi`, `DtrackMock`, `BlueprintHelper` |
+| the webapp | `WebappStack`, `WebappApi`, `BlueprintHelper` |
 | fakes for unit tests | `otterdog_acceptance.testing.fakes`: `FakeOracle`, `RecordingMutator` (with the Mutator's guards), `FakeCli`, `FakeWorkspace`, `FakeGitHubHttp`, `FakeAppAuth`, `FakeLease` |
 
 ## 5. The offline scenario lint

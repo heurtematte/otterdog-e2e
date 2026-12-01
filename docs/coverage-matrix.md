@@ -7,17 +7,17 @@
 
 otterdog feature coverage of the e2e battery
 
-Inventory of otterdog main @fa01483 (v1.8.0 and 32 commits; release:latest is v1.8.0), first built at main 9bdeb75 (after v1.6.1), then moved to main d9dac78 (after v1.7.1): every CLI command and its flags, every property of the configuration model grouped by feature, validation rules, diff semantics, the webapp (webhook events, comment commands, tasks, auto-merge, apply, blueprints, policies, /api and /internal), the webhook receiver contract and notable CHANGELOG fixes, mapped to the existing scenarios and tests of this repository. Gaps and partial coverage carry the outline of the missing test.
+Inventory of otterdog v1.9.0 (release:latest since 2026-11-30), first built at main 9bdeb75 (after v1.6.1), then moved to main d9dac78 (after v1.7.1) and main fa01483 (after v1.8.0): every CLI command and its flags, every property of the configuration model grouped by feature, validation rules, diff semantics, the webapp (webhook events, comment commands, tasks, auto-merge, apply, blueprints, policies, /api and /internal), the webhook receiver contract and notable CHANGELOG fixes, mapped to the existing scenarios and tests of this repository. Gaps and partial coverage carry the outline of the missing test.
 
-**396 features** in 27 areas: 319 covered, 58 partial, 19 gaps; covered 81%, weighted 88% (a partial feature counts half). *Offline-verified* counts the covered or partial features with at least one covering item in the offline tier; *live-verified* those with a recorded green live run of their covering items (`verified_on`: target, SUT, run id, date); *unverified* the others: their coverage is implemented but has never run, so it is a claim, not evidence. A covered feature needs at least one covering item that runs strictly on the default SUT (not only known-bug xfails or scenarios skipped by `fixed_in`).
+**396 features** in 27 areas: 322 covered, 55 partial, 19 gaps; covered 81%, weighted 88% (a partial feature counts half). *Offline-verified* counts the covered or partial features with at least one covering item in the offline tier; *live-verified* those with a recorded green live run of their covering items (`verified_on`: target, SUT, run id, date); *unverified* the others: their coverage is implemented but has never run, so it is a claim, not evidence. A covered feature needs at least one covering item that runs strictly on the default SUT (not only known-bug xfails or scenarios skipped by `fixed_in`).
 
 ## Summary by area
 
 | Area | Features | Covered | Partial | Gap | Covered % | Weighted % | Offline-verified | Live-verified | Unverified |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| [CLI commands and global options](#cli) | 63 | 56 | 7 | 0 | 89% | 94% | 36 | 39 | 3 |
+| [CLI commands and global options](#cli) | 63 | 57 | 6 | 0 | 90% | 95% | 36 | 39 | 3 |
 | [otterdog.json, base template and credentials](#config) | 27 | 15 | 6 | 6 | 56% | 67% | 17 | 9 | 0 |
-| [Validation rules](#validation) | 38 | 37 | 1 | 0 | 97% | 99% | 37 | 6 | 0 |
+| [Validation rules](#validation) | 38 | 38 | 0 | 0 | 100% | 100% | 37 | 6 | 0 |
 | [Diff engine and plan semantics](#plan-semantics) | 18 | 17 | 1 | 0 | 94% | 97% | 16 | 9 | 0 |
 | [Organization settings](#org-settings) | 14 | 9 | 5 | 0 | 64% | 82% | 3 | 10 | 3 |
 | [Organization Actions settings](#org-workflows) | 7 | 4 | 3 | 0 | 57% | 79% | 2 | 4 | 1 |
@@ -28,7 +28,7 @@ Inventory of otterdog main @fa01483 (v1.8.0 and 32 commits; release:latest is v1
 | [Managed organization and repository webhooks](#webhooks) | 8 | 6 | 2 | 0 | 75% | 88% | 4 | 6 | 2 |
 | [Secrets and variables (organization, repository, environment)](#secrets-variables) | 12 | 10 | 2 | 0 | 83% | 92% | 6 | 12 | 0 |
 | [Repositories](#repositories) | 18 | 16 | 2 | 0 | 89% | 94% | 6 | 15 | 1 |
-| [Repository Actions settings](#repo-workflows) | 7 | 5 | 2 | 0 | 71% | 86% | 2 | 6 | 1 |
+| [Repository Actions settings](#repo-workflows) | 7 | 6 | 1 | 0 | 86% | 93% | 2 | 6 | 1 |
 | [Branch protection rules](#branch-protection) | 10 | 10 | 0 | 0 | 100% | 100% | 2 | 10 | 0 |
 | [Repository and organization rulesets](#rulesets) | 19 | 11 | 8 | 0 | 58% | 79% | 11 | 12 | 0 |
 | [Deployment environments](#environments) | 4 | 4 | 0 | 0 | 100% | 100% | 3 | 4 | 0 |
@@ -39,19 +39,19 @@ Inventory of otterdog main @fa01483 (v1.8.0 and 32 commits; release:latest is v1
 | [Auto-merge eligibility and merge](#webapp-automerge) | 4 | 4 | 0 | 0 | 100% | 100% | 0 | 4 | 0 |
 | [Webapp boot, init, API and pages](#webapp-runtime) | 22 | 16 | 3 | 3 | 73% | 80% | 11 | 11 | 0 |
 | [Blueprints](#blueprints) | 8 | 6 | 2 | 0 | 75% | 88% | 0 | 7 | 1 |
-| [Policies](#policies) | 3 | 3 | 0 | 0 | 100% | 100% | 0 | 2 | 1 |
-| [CHANGELOG fixes (regression guards)](#regressions) | 48 | 34 | 6 | 8 | 71% | 77% | 10 | 33 | 0 |
+| [Policies](#policies) | 2 | 2 | 0 | 0 | 100% | 100% | 0 | 1 | 1 |
+| [CHANGELOG fixes (regression guards)](#regressions) | 49 | 35 | 6 | 8 | 71% | 78% | 10 | 33 | 1 |
 | [Unmerged otterdog changes (pull requests and local branches)](#pending) | 5 | 4 | 1 | 0 | 80% | 90% | 0 | 1 | 4 |
-| **Total** | 396 | 319 | 58 | 19 | 81% | 88% | 181 | 245 | 20 |
+| **Total** | 396 | 322 | 55 | 19 | 81% | 88% | 181 | 244 | 21 |
 
 ## Summary by tier
 
 | Tier | Features | Covered | Partial | Gap | Covered % | Weighted % | Offline-verified | Live-verified | Unverified |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `offline` | 123 | 111 | 11 | 1 | 90% | 95% | 122 | 25 | 0 |
-| `cli` | 162 | 127 | 27 | 8 | 78% | 87% | 52 | 133 | 8 |
+| `offline` | 123 | 113 | 9 | 1 | 92% | 96% | 122 | 25 | 0 |
+| `cli` | 163 | 129 | 26 | 8 | 79% | 87% | 52 | 133 | 9 |
 | `webhooks` | 4 | 3 | 1 | 0 | 75% | 88% | 2 | 3 | 1 |
-| `webapp` | 88 | 69 | 13 | 6 | 78% | 86% | 3 | 73 | 8 |
+| `webapp` | 87 | 68 | 13 | 6 | 78% | 86% | 3 | 72 | 8 |
 | `web_ui` | 14 | 7 | 5 | 2 | 50% | 68% | 1 | 9 | 3 |
 | `enterprise` | 5 | 2 | 1 | 2 | 40% | 50% | 1 | 2 | 0 |
 
@@ -60,8 +60,8 @@ Inventory of otterdog main @fa01483 (v1.8.0 and 32 commits; release:latest is v1
 | Priority | Features | Covered | Partial | Gap | Covered % | Weighted % | Offline-verified | Live-verified | Unverified |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
 | P0 | 62 | 61 | 1 | 0 | 98% | 99% | 32 | 52 | 1 |
-| P1 | 152 | 125 | 24 | 3 | 82% | 90% | 70 | 105 | 3 |
-| P2 | 182 | 133 | 33 | 16 | 73% | 82% | 79 | 88 | 16 |
+| P1 | 153 | 128 | 22 | 3 | 84% | 91% | 70 | 105 | 4 |
+| P2 | 181 | 133 | 32 | 16 | 73% | 82% | 79 | 87 | 16 |
 
 Tiers:
 
@@ -128,7 +128,7 @@ Operations:
 
 ## Partially covered features
 
-58 features are only partly asserted, by priority; the outline of the missing test is in the details of their area.
+55 features are only partly asserted, by priority; the outline of the missing test is in the details of their area.
 
 | Id | Feature | Area | Tier | Plan | Prio | Covered by |
 |---|---|---|---|---|---|---|
@@ -136,17 +136,15 @@ Operations:
 | `cli.apply.validation-errors` | apply with validation errors prints 'Planning aborted due to validation errors.' and exits with the error count (#923, 1.8.0; before: 'No changes required.' and exit 0, KB-001) | [CLI commands and global options](#cli) | cli | free | P1 | `tests/cli/test_known_bugs.py::test_apply_fails_on_validation_errors`, `tests/offline/test_cli_local_apply.py::test_validation_errors_fail_the_local_apply` |
 | `config.secret-references` | secret values: 'pass:', 'bitwarden:', 'vault:' references resolved at apply; other values used literally with a validation warning; '\*\*\*\*\*\*\*\*' = dummy | [otterdog.json, base template and credentials](#config) | cli | free | P1 | `cli.secrets`, `O-VAL-OK`, `O-VAL-SECRETS`, `cli.org.secret` |
 | `config.secret-access-policy` | secret access policy of otterdog.json (#923): defaults.secrets {mode, allowed_references} and organizations[].secrets restrict the provider references of an organization | [otterdog.json, base template and credentials](#config) | offline | free | P1 | `O-VAL-SECRET-ACCESS-POLICY` |
-| `validation.code-security` | code security configuration validation: products required by a feature, free plan products of the same status, labeled runner without label, bypass reviewers (team, role, mode), settings without effect, defaults while default_code_security_configurations_disabled, two defaults for one visibility (#892) | [Validation rules](#validation) | offline | free | P1 | `O-VAL-CODE-SECURITY` |
 | `plan-semantics.wildcard-keys` | a key ending with '\*' (e.g. a webhook url hiding a token, #84) matches the live object whose key starts with the prefix: no remove + add, the live key is kept | [Diff engine and plan semantics](#plan-semantics) | offline | free | P1 | `O-LPLAN-WILDCARD`, `tests/webapp/test_merge_apply.py::test_team_and_wildcard_webhook_are_applied` |
 | `org-settings.web-ui.packages` | web-UI package creation: packages_containers_public, packages_containers_internal (internal: Enterprise Cloud only) (UI only) | [Organization settings](#org-settings) | web_ui | free | P1 | `tests/web_ui/test_web_settings.py::test_web_settings_round_trip` |
 | `org-settings.web-ui.discussions` | web-UI org discussions: has_discussions with discussion_source_repository '&lt;org&gt;/&lt;repo&gt;' (17 Eclipse orgs) (UI only) | [Organization settings](#org-settings) | web_ui | free | P1 | `tests/web_ui/test_web_settings.py::test_web_settings_round_trip` |
 | `org-workflows.actions-policies` | organization actions_policies (orgs.newOrgActionsPolicy, GitHub's workflow execution protections): rules allowed_actors and allowed_events (null = not required), workflow and repository-name targeting, enforcement; add, change (PUT of the whole policy), delete with -d, by name (#947) | [Organization Actions settings](#org-workflows) | cli | free | P1 | `O-VAL-ACTIONS-POLICIES`, `O-LPLAN-ACTIONS-POLICIES`, `cli.workflows.org-actions-policies` |
 | `code-security.configuration.lifecycle` | organization code_security_configurations (orgs.newOrgCodeSecurityConfiguration): add, change (one PATCH, default_for_new_repos through PUT .../defaults), delete with -d, by name; foreign organization configurations are deletions (#892) | [Code security configurations (organization) and their repositories](#code-security) | cli | free | P1 | `O-LPLAN-CODE-SECURITY`, `O-VAL-CODE-SECURITY`, `cli.code-security.configuration` |
-| `code-security.repository-attachment` | repository code_security_configuration: the configuration attached to the repository (after creation; null keeps the attached one); the security settings it controls are not managed on the repository | [Code security configurations (organization) and their repositories](#code-security) | cli | free | P1 | `O-LPLAN-CODE-SECURITY`, `O-VAL-CODE-SECURITY`, `cli.code-security.configuration` |
+| `code-security.repository-attachment` | repository code_security_configuration: the configuration attached to the repository (after creation; null keeps the attached one); the security settings it controls are not managed on the repository | [Code security configurations (organization) and their repositories](#code-security) | cli | free | P1 | `O-LPLAN-CODE-SECURITY`, `O-VAL-CODE-SECURITY`, `cli.code-security.configuration`, `regression.code-security-attach-several-repositories` |
 | `secrets-variables.org-dependabot-codespaces-secrets` | organization dependabot_secrets and codespaces_secrets (orgs.newOrgDependabotSecret, newOrgCodespacesSecret): like Actions secrets (visibility public == 'all' \| private \| selected, names, values), private allowed on every plan (#890) | [Secrets and variables (organization, repository, environment)](#secrets-variables) | cli | free | P1 | `O-VAL-DEPENDABOT-CODESPACES-SECRETS`, `O-LPLAN-DEPENDABOT-CODESPACES-SECRETS`, `cli.secrets.dependabot-codespaces` |
 | `secrets-variables.repo-dependabot-codespaces-secrets` | repository dependabot_secrets and codespaces_secrets (orgs.newRepoDependabotSecret, newRepoCodespacesSecret): name and value like repository Actions secrets (#890) | [Secrets and variables (organization, repository, environment)](#secrets-variables) | cli | free | P1 | `O-VAL-DEPENDABOT-CODESPACES-SECRETS`, `O-LPLAN-DEPENDABOT-CODESPACES-SECRETS`, `cli.secrets.dependabot-codespaces` |
 | `repositories.pages` | GitHub Pages: gh_pages_build_type disabled \| legacy (source branch/path) \| workflow, gh_pages_visibility (enterprise) | [Repositories](#repositories) | cli | free | P1 | `cli.repo.pages` |
-| `repo-workflows.actions-policies` | repository actions_policies (orgs.newRepoActionsPolicy): add (also with a new repository), change, delete with -d, by name; left as they are on an archived repository, applied before the archiving patch of the same apply (#947) | [Repository Actions settings](#repo-workflows) | cli | free | P1 | `O-VAL-ACTIONS-POLICIES`, `O-LPLAN-ACTIONS-POLICIES`, `cli.workflows.repo-actions-policies` |
 | `rulesets.targets` | ruleset target branch \| tag \| push (tag protection rulesets with include_refs ['\~ALL'] are used by eclipse-csi) | [Repository and organization rulesets](#rulesets) | cli | free | P1 | `cli.ruleset.public`, `cli.ruleset.rules` |
 | `webapp-events.review` | pull_request_review submitted / edited / dismissed: UpdatePullRequestTask with the review (approvals recomputed, auto-merge offered when eligible) | [Webapp webhook event routing](#webapp-events) | webapp | free | P1 | `tests/webapp/test_merge_apply.py::test_automerge_after_approval`, `tests/webapp/test_merge_apply.py::test_dismissed_approval_blocks_the_merge` |
 | `webapp-commands.team-info` | /otterdog team-info (and on PR open): the author's org membership and teams; sets author_can_auto_merge (bot authors skipped) | [Pull request comment commands](#webapp-commands) | webapp | free | P1 | `tests/webapp/test_commands.py::test_team_info_command`, `tests/webapp/test_pr_validation.py::test_draft_pr_lifecycle` |
@@ -161,7 +159,6 @@ Operations:
 | `cli.install-app` | install-app -a SLUG: installs an App through the web UI ('app already installed, skipping.' / 'app installed.') (UI only) | [CLI commands and global options](#cli) | web_ui | free | P2 | `tests/web_ui/test_web_commands.py::test_install_and_uninstall_app` |
 | `cli.uninstall-app` | uninstall-app -a SLUG: uninstalls an App through the web UI ('uninstalled app.') (UI only) | [CLI commands and global options](#cli) | web_ui | free | P2 | `tests/web_ui/test_web_commands.py::test_install_and_uninstall_app` |
 | `cli.review-permissions` | review-permissions [-a SLUG] [-g] [-f]: lists requested App permission updates and grants them through the web UI (UI only) | [CLI commands and global options](#cli) | web_ui | free | P2 | `tests/web_ui/test_web_commands.py::test_review_permissions_lists_requests` |
-| `cli.local-apply.code-security-metadata` | local-apply reads the code security configurations of the organization and the configuration of each repository from GitHub before its plan whenever the template defines them (#892): no offline local-apply any more | [CLI commands and global options](#cli) | offline | free | P2 | `tests/offline/test_cli_local_apply.py::test_local_apply_reads_code_security_configurations_from_github` |
 | `cli.global.stats` | --stats / OTTERDOG_STATS (GitHub API usage report on stderr) and --stats-file / OTTERDOG_STATS_FILE (JSON) of every StdCommand; -v logs one 'github api usage for organization' INFO line per organization (#881) | [CLI commands and global options](#cli) | offline | free | P2 | `tests/offline/test_cli_exit_codes.py::test_verbosity_levels` |
 | `config.organization-entries` | organizations[]: name and github_id required, per-org config_repo/base_template/credentials, approval_teams/admin_teams as string or list | [otterdog.json, base template and credentials](#config) | offline | free | P2 | `tests/offline/test_cli_basics.py::test_list_projects_lists_the_offline_organization`, `tests/offline/test_config_loading.py::test_invalid_organization_entry`, `tests/offline/test_config_loading.py::test_organization_entry_variants` |
 | `config.local-base-template` | base_template as a local path (#917): relative to otterdog.json, linked as vendor/&lt;directory name&gt; on every run (--local included); missing file and a template directory holding the organization are load errors | [otterdog.json, base template and credentials](#config) | offline | free | P2 | `O-VAL-LOCAL-BASE-TEMPLATE` |
@@ -215,7 +212,7 @@ Defects found while building the inventory (not yet in `scenarios/known_bugs.yam
 
 ## CLI commands and global options
 
-`cli`: 63 features, 56 covered, 7 partial, 0 gaps (weighted 94%).
+`cli`: 63 features, 57 covered, 6 partial, 0 gaps (weighted 95%).
 
 | Id | Feature | Tier | Plan | Prio | Status | Verified | Covered by |
 |---|---|---|---|---|---|---|---|
@@ -280,7 +277,7 @@ Defects found while building the inventory (not yet in `scenarios/known_bugs.yam
 | `cli.uninstall-app` | uninstall-app -a SLUG: uninstalls an App through the web UI ('uninstalled app.') (UI only) | web_ui | free | P2 | **partial** | **unverified** | `tests/web_ui/test_web_commands.py::test_install_and_uninstall_app` |
 | `cli.review-permissions` | review-permissions [-a SLUG] [-g] [-f]: lists requested App permission updates and grants them through the web UI (UI only) | web_ui | free | P2 | **partial** | live | `tests/web_ui/test_web_commands.py::test_review_permissions_lists_requests` |
 | `cli.install-deps` | install-deps: runs 'python -m playwright install firefox' (exits 0 even when it fails) (UI only) | web_ui | free | P2 | covered | live | `tests/web_ui/test_web_commands.py::test_install_deps_keeps_the_installed_firefox`, `tests/web_ui/test_web_commands.py::test_install_deps_reports_a_failed_download`, `tests/web_ui/test_web_commands.py::test_failed_install_deps_exits_non_zero` |
-| `cli.local-apply.code-security-metadata` | local-apply reads the code security configurations of the organization and the configuration of each repository from GitHub before its plan whenever the template defines them (#892): no offline local-apply any more | offline | free | P2 | **partial** | offline | `tests/offline/test_cli_local_apply.py::test_local_apply_reads_code_security_configurations_from_github` |
+| `cli.local-apply.code-security-metadata` | local-apply reads the code security configurations of the organization and the configuration of each repository from GitHub before its plan whenever the template defines them (#892): no offline local-apply any more | offline | free | P2 | covered | offline | `tests/offline/test_cli_local_apply.py::test_local_apply_reads_code_security_configurations_from_github` |
 | `cli.global.stats` | --stats / OTTERDOG_STATS (GitHub API usage report on stderr) and --stats-file / OTTERDOG_STATS_FILE (JSON) of every StdCommand; -v logs one 'github api usage for organization' INFO line per organization (#881) | offline | free | P2 | **partial** | offline | `tests/offline/test_cli_exit_codes.py::test_verbosity_levels` |
 
 Details:
@@ -402,7 +399,7 @@ Details:
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
 - **`cli.sync-template`** (covered, P2, `cli`): sync-template -r REPO: re-copies the template repository's files into a repo created from it (post_process_template_content rendered)
-    - Source: `otterdog/cli.py:859-872`, `otterdog/operations/sync_template.py:38-94`, `otterdog/providers/github/rest/repo_client.py:1494-1548`
+    - Source: `otterdog/cli.py:859-872`, `otterdog/operations/sync_template.py:38-94`, `otterdog/providers/github/rest/repo_client.py:1505-1559`
     - Operations: run
     - Notes: Python test instead of the suggested YAML cli.repo.template: template change -&gt; 'updated file' for README.md (re-rendered {{org}}/{{repo}}), TEMPLATE.txt (verbatim), NEW.txt; second run updates nothing; a repo without template_repository is skipped.
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
@@ -664,17 +661,10 @@ Details:
     - Known bugs: KB-047
     - Notes: 0 logins: offline sandbox with PLAYWRIGHT_BROWSERS_PATH=tier dir (success, nothing downloaded) / empty dir (failure message, nothing installed).
     - Verified on `org-level` with `v1.8.0`: run `tp2p707c` (2026-11-25)
-- **`cli.local-apply.code-security-metadata`** (partial, P2, `offline`): local-apply reads the code security configurations of the organization and the configuration of each repository from GitHub before its plan whenever the template defines them (#892): no offline local-apply any more
+- **`cli.local-apply.code-security-metadata`** (covered, P2, `offline`): local-apply reads the code security configurations of the organization and the configuration of each repository from GitHub before its plan whenever the template defines them (#892): no offline local-apply any more
     - Source: `otterdog/operations/local_apply.py:100-102`, `otterdog/models/github_organization.py:308-319`
     - Operations: run, error
-    - Notes: verified offline with main d9dac78: 'Cannot connect to host api.github.com:443' (exit 2) before any plan line; the offline local-apply tests hide newOrgCodeSecurityConfiguration from the vendored template (fixture local_apply_cli) to keep their prompt, credentials and hook checks on every SUT.
-    - Suggested: `tests/offline/test_cli_local_apply.py::test_local_apply_reads_code_security_configurations_from_github`
-    - Steps:
-        - the test skips on SUTs without #892 (release:latest v1.7.1)
-    - Assert:
-        - covered on the default SUT once a release contains #892
-    - Needs:
-        - an otterdog release &gt;= 1.8.0
+    - Notes: runs on every SUT with #892 (release:latest since v1.8.0; passed in the offline tier of v1.9.0 on 2026-11-30). verified offline with main d9dac78: 'Cannot connect to host api.github.com:443' (exit 2) before any plan line; the offline local-apply tests hide newOrgCodeSecurityConfiguration from the vendored template (fixture local_apply_cli) to keep their prompt, credentials and hook checks on every SUT.
 - **`cli.global.stats`** (partial, P2, `offline`): --stats / OTTERDOG_STATS (GitHub API usage report on stderr) and --stats-file / OTTERDOG_STATS_FILE (JSON) of every StdCommand; -v logs one 'github api usage for organization' INFO line per organization (#881)
     - Source: `otterdog/cli.py:135-157`, `otterdog/cli.py:1085`, `otterdog/providers/github/stats/report.py:83-120`
     - Operations: run, config
@@ -953,7 +943,7 @@ Details:
 
 ## Validation rules
 
-`validation`: 38 features, 37 covered, 1 partial, 0 gaps (weighted 99%).
+`validation`: 38 features, 38 covered, 0 partial, 0 gaps (weighted 100%).
 
 | Id | Feature | Tier | Plan | Prio | Status | Verified | Covered by |
 |---|---|---|---|---|---|---|---|
@@ -993,7 +983,7 @@ Details:
 | `validation.schema.unknown-properties` | unknown keys: additionalProperties objects (org, settings, repository, team, webhook, environment, BPR, custom property) only log 'ignoring unknown properties found while validating organization config: ...'; unevaluatedProperties objects (secrets, variables, rulesets, roles, workflows) are blocking (exit 2) | offline | free | P1 | covered | offline | `O-VAL-SCHEMA` |
 | `validation.schema.type-errors` | schema type/enum/required violations raise an uncaught jsonschema error (exit 2): wrong types, secrets without value, values_editable_by, multi_select under a '_' property name | offline | free | P2 | covered | offline | `cli.kb.custom-property-underscore`, `O-VAL-SCHEMA` |
 | `validation.jsonnet-load` | jsonnet evaluation errors: 'Validation failed' / 'failed to load configuration: failed to evaluate jsonnet file: ...' (exit 1) | offline | free | P0 | covered | offline | `O-VAL-SYNTAX` |
-| `validation.code-security` | code security configuration validation: products required by a feature, free plan products of the same status, labeled runner without label, bypass reviewers (team, role, mode), settings without effect, defaults while default_code_security_configurations_disabled, two defaults for one visibility (#892) | offline | free | P1 | **partial** | offline | `O-VAL-CODE-SECURITY` |
+| `validation.code-security` | code security configuration validation: products required by a feature, free plan products of the same status, labeled runner without label, bypass reviewers (team, role, mode), settings without effect, defaults while default_code_security_configurations_disabled, two defaults for one visibility (#892) | offline | free | P1 | covered | offline | `O-VAL-CODE-SECURITY` |
 | `validation.secret-names-uppercase` | every kind of secret (Actions, Dependabot, Codespaces, environment) needs an uppercase name: a lowercase name is an error since #890 (accepted before, GitHub upper-cases it) | offline | free | P2 | covered | offline | `O-VAL-SECRETS`, `O-VAL-DEPENDABOT-CODESPACES-SECRETS` |
 
 Details:
@@ -1186,17 +1176,10 @@ Details:
     - Known bugs: KB-035
     - New findings: F-08
     - Notes: an unknown template function (orgs.newEnvironmentSecret of the docs) fails the same way ('no such field: newEnvironmentSecret')
-- **`validation.code-security`** (partial, P1, `offline`): code security configuration validation: products required by a feature, free plan products of the same status, labeled runner without label, bypass reviewers (team, role, mode), settings without effect, defaults while default_code_security_configurations_disabled, two defaults for one visibility (#892)
+- **`validation.code-security`** (covered, P1, `offline`): code security configuration validation: products required by a feature, free plan products of the same status, labeled runner without label, bypass reviewers (team, role, mode), settings without effect, defaults while default_code_security_configurations_disabled, two defaults for one visibility (#892)
     - Source: `otterdog/models/organization_code_security_configuration.py:378-445`, `otterdog/models/github_organization.py:484-502`, `otterdog/models/repository.py:622-630`
     - Operations: validate
-    - Notes: exact messages from main d9dac78, e.g. "org_code_security_configuration[name=\"&lt;n&gt;\"] has 'code_scanning_default_setup' enabled while 'code_security' is disabled, GitHub requires 'code_security' to be enabled for it." and "... is set as default for new 'public' repositories, while code security configuration '&lt;other&gt;' is already the default for them."; the model's enum and description length checks are unreachable (schema errors at load).
-    - Suggested: `O-VAL-CODE-SECURITY`
-    - Steps:
-        - O-VAL-CODE-SECURITY declares fixed_in 1.8.0: it runs on the 1.8.0 dev builds (branch:main, PR builds) and is skipped on release:latest
-    - Assert:
-        - covered on the default SUT once a release contains #892
-    - Needs:
-        - an otterdog release &gt;= 1.8.0
+    - Notes: O-VAL-CODE-SECURITY (fixed_in 1.8.0) runs strictly on release:latest since v1.8.0 (the offline tier of v1.9.0 passed it on 2026-11-30). exact messages from main d9dac78, e.g. "org_code_security_configuration[name=\"&lt;n&gt;\"] has 'code_scanning_default_setup' enabled while 'code_security' is disabled, GitHub requires 'code_security' to be enabled for it." and "... is set as default for new 'public' repositories, while code security configuration '&lt;other&gt;' is already the default for them."; the model's enum and description length checks are unreachable (schema errors at load).
 - **`validation.secret-names-uppercase`** (covered, P2, `offline`): every kind of secret (Actions, Dependabot, Codespaces, environment) needs an uppercase name: a lowercase name is an error since #890 (accepted before, GitHub upper-cases it)
     - Source: `otterdog/models/secret.py:74-79`
     - Operations: validate
@@ -1334,7 +1317,7 @@ Details:
     - Operations: coerce, plan
     - Notes: verified offline: deployment_branch_policy 'all' (template default) with branch_policies ['a'] -&gt; ['b']: warning "environment[name="e", repository=r1] has 'deployment_branch_policy' set to 'all', but 'branch_policies' is set to '['b']', setting will be ignored." and Plan 0/0/0. 'all' (warning) and 'protected' ignored, 'selected' managed, switch to selected (0/2/0).
 - **`plan-semantics.code-security-disable-only`** (covered, P2, `offline`): default_code_security_configurations_disabled can only disable: true -&gt; false is dropped from the plan
-    - Source: `otterdog/models/organization_settings.py:305-313`, `otterdog/providers/github/rest/org_client.py:62-66`
+    - Source: `otterdog/models/organization_settings.py:305-313`, `otterdog/providers/github/rest/org_client.py:69-73`
     - Operations: coerce, plan
     - Notes: verified offline: true -&gt; false: Plan 0/0/0. true -&gt; false dropped (noop), false -&gt; true planned (0/1/0).
 - **`plan-semantics.patch-order`** (covered, P1, `cli`): patches are generated and applied in a fixed order: roles, teams, settings (and custom properties), org webhooks, org secrets, org variables, org rulesets, repositories with their nested objects
@@ -1418,13 +1401,13 @@ Details:
     - Notes: org true (template) with a run repo declaring false (coerced, no change); org false re-applies the repo value ('false -&gt; false' line) and GitHub reports org false/repo false; org back to true: no repo change, oracle org true and repo true (GitHub enforcement, unverified live); converge each step.
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`org-settings.code-security-defaults`** (covered, P2, `cli`): default_code_security_configurations_disabled true removes the org's default code security configurations (disable only)
-    - Source: `otterdog/models/organization_settings.py:70`, `otterdog/providers/github/rest/org_client.py:62-64`, `otterdog/providers/github/rest/org_client.py:912-936`
+    - Source: `otterdog/models/organization_settings.py:70`, `otterdog/providers/github/rest/org_client.py:69-71`, `otterdog/providers/github/rest/org_client.py:936-960`
     - Properties (`org-settings`): `default_code_security_configurations_disabled`
     - Operations: modify, coerce, converge
     - Notes: org_level Python test: an e2e code security configuration made the default for new public repos (Mutator), the baseline plans 'false -&gt; true', the apply leaves GET .../defaults empty (oracle), the plan converges; configuring false while no default exists plans nothing (disable only). Skips when a foreign default exists or the configurations API answers 403/404.
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`org-settings.security-managers`** (covered, P2, `cli`): security_managers: team slugs assigned the security_manager organization role (added and removed to match)
-    - Source: `otterdog/models/organization_settings.py:87`, `otterdog/providers/github/rest/org_client.py:53-60`, `otterdog/providers/github/rest/org_client.py:214-238`
+    - Source: `otterdog/models/organization_settings.py:87`, `otterdog/providers/github/rest/org_client.py:60-67`, `otterdog/providers/github/rest/org_client.py:221-245`
     - Properties (`org-settings`): `security_managers`
     - Operations: add, remove, converge
     - Notes: run team created and assigned the security_manager role in one apply (teams patched before settings), oracle security_managers contains it; back to the template's [] (the baseline): team kept, role removed (equals [] assumes the baseline has no security manager team).
@@ -1514,13 +1497,13 @@ Details:
 Details:
 
 - **`org-workflows.enabled-repositories`** (covered, P1, `cli`): org Actions availability: enabled_repositories all | none | selected with selected_repositories (repository names -&gt; ids)
-    - Source: `otterdog/models/organization_workflow_settings.py:33-49`, `otterdog/models/organization_workflow_settings.py:87-97`, `otterdog/providers/github/rest/org_client.py:824-848`
+    - Source: `otterdog/models/organization_workflow_settings.py:33-49`, `otterdog/models/organization_workflow_settings.py:87-97`, `otterdog/providers/github/rest/org_client.py:848-872`
     - Properties (`org-workflows`): `enabled_repositories`, `selected_repositories`
     - Operations: modify, converge, coerce
     - Notes: selected with every configured repository except a run repo (overlay over $._repositories, so baseline repos keep Actions), oracle org_actions selected + selected repositories contain the run repo, validate -v Info for the left-out repo, plan not listing it; back to 'all' (selected list no longer diffed, oracle []); 'none' never applied by design.
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`org-workflows.allowed-actions`** (covered, P1, `cli`): org allowed actions: allowed_actions all | local_only | selected with allow_github_owned_actions, allow_verified_creator_actions, allow_action_patterns (selected-actions endpoint)
-    - Source: `otterdog/models/workflow_settings.py:43-46`, `otterdog/models/workflow_settings.py:160-171`, `otterdog/providers/github/rest/org_client.py:850-868`
+    - Source: `otterdog/models/workflow_settings.py:43-46`, `otterdog/models/workflow_settings.py:160-171`, `otterdog/providers/github/rest/org_client.py:874-892`
     - Properties (`org-workflows`): `allowed_actions`, `allow_github_owned_actions`, `allow_verified_creator_actions`, `allow_action_patterns`
     - Operations: modify, converge, coerce
     - Known bugs: KB-029
@@ -1528,13 +1511,13 @@ Details:
     - Notes: selected with github-owned true, verified false, patterns ['actions/\*'] (oracle org_actions + org_selected_actions), repo 'all' ignored (Info); back to 'all': selected-action keys not diffed, selected-actions 409 (absent); 'local_only' never applied (would block GitHub-owned actions org-wide). KB-029 (invalid value crash) stays an offline validation case.
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`org-workflows.default-permissions`** (covered, P0, `cli`): org workflow permissions: default_workflow_permissions read | write, actions_can_approve_pull_request_reviews (243 Eclipse orgs set it false)
-    - Source: `otterdog/models/workflow_settings.py:47-48`, `otterdog/providers/github/rest/org_client.py:870-888`, `otterdog/models/repo_workflow_settings.py:40-70`
+    - Source: `otterdog/models/workflow_settings.py:47-48`, `otterdog/providers/github/rest/org_client.py:894-912`, `otterdog/models/repo_workflow_settings.py:40-70`
     - Properties (`org-workflows`): `default_workflow_permissions`, `actions_can_approve_pull_request_reviews`
     - Operations: modify, converge, coerce
     - Notes: org write + can_approve false (oracle org_workflow_permissions, repo_workflow_permissions write for a run repo), Infos for the coerced repo values; back to read: plan converges although the repo still declares write (no '"read" -&gt; "write"' line), oracle read/true.
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`org-workflows.fork-pr-approval`** (covered, P2, `cli`): org fork_pr_approval_policy (fork-pr-contributor-approval endpoint; not in the example template's org defaults: unmanaged unless set)
-    - Source: `otterdog/models/workflow_settings.py:49-58`, `otterdog/providers/github/rest/org_client.py:890-910`
+    - Source: `otterdog/models/workflow_settings.py:49-58`, `otterdog/providers/github/rest/org_client.py:914-934`
     - Properties (`org-workflows`): `fork_pr_approval_policy`
     - Operations: modify, validate, converge
     - Known bugs: KB-038
@@ -1542,7 +1525,7 @@ Details:
     - Notes: all_external_contributors then first_time_contributors (oracle org_fork_pr_approval, converge); invalid value refused at validation (stable prefix only, KB-038). The template has no org-level key, so the baseline never restores it: the scenario ends on GitHub's default first_time_contributors.
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`org-workflows.sha-pinning`** (partial, P2, `cli`): org sha_pinning_required (actions must be pinned to a full-length commit SHA; #946, 1.9.0)
-    - Source: `otterdog/models/workflow_settings.py:69-75`, `otterdog/providers/github/rest/org_client.py:752-766`
+    - Source: `otterdog/models/workflow_settings.py:69-75`, `otterdog/providers/github/rest/org_client.py:776-790`
     - Properties (`org-workflows`): `sha_pinning_required`
     - Operations: validate, modify
     - Notes: offline only: the boolean is validated (a string is a load error) and local-plan diffs false -&gt; true; older SUTs refuse the key at load (steps record, SUT_EXPECTATIONS asserts per SUT). No live apply: PUT /orgs/{org}/actions/permissions with the key is unasserted.
@@ -1557,7 +1540,7 @@ Details:
         - org_level
         - a reset SUT &gt;= 1.9.0 (the default auto reset SUT of a trusted SUT &gt;= 1.9.0, or --reset-sut): a 1.8.0 reset cannot restore an organization left requiring SHA-pinned actions, which stops its unpinned workflows
 - **`org-workflows.cache-size`** (partial, P2, `cli`): org max_cache_size_gb (Actions cache storage limit; changes are cost-related in the webapp)
-    - Source: `otterdog/models/workflow_settings.py:60-100`, `otterdog/providers/github/rest/org_client.py:791-822`
+    - Source: `otterdog/models/workflow_settings.py:60-100`, `otterdog/providers/github/rest/org_client.py:815-846`
     - Properties (`org-workflows`): `max_cache_size_gb`
     - Operations: modify, converge
     - Known bugs: KB-006, KB-007
@@ -1572,7 +1555,7 @@ Details:
         - org_level
         - harness: a capability derived from probes['org_cache_storage_limit_documented']
 - **`org-workflows.actions-policies`** (partial, P1, `cli`): organization actions_policies (orgs.newOrgActionsPolicy, GitHub's workflow execution protections): rules allowed_actors and allowed_events (null = not required), workflow and repository-name targeting, enforcement; add, change (PUT of the whole policy), delete with -d, by name (#947)
-    - Source: `otterdog/models/actions_policy.py:210-495`, `otterdog/models/organization_actions_policy.py:34-216`, `otterdog/providers/github/rest/org_client.py:1024-1094`, `otterdog/models/github_organization.py:1414-1421`
+    - Source: `otterdog/models/actions_policy.py:210-495`, `otterdog/models/organization_actions_policy.py:34-216`, `otterdog/providers/github/rest/org_client.py:1048-1118`, `otterdog/models/github_organization.py:1414-1421`
     - Properties (`org-actions-policy`): `name`, `enforcement`, `include_workflows`, `exclude_workflows`, `allowed_actors`, `allowed_events`, `include_repo_names`, `exclude_repo_names`, `protect_repo_names`
     - Operations: add, modify, remove, validate, plan, converge
     - Notes: sources at main 639eaea (#947, = the PR head c67a7f0). Verified offline with the PR head c67a7f0 (pr:947 in docker): validation errors (exit code = number of errors) for 'evaluate' below enterprise, empty or mixed '\~ALL' workflow targeting, invalid actors (pattern, unknown role, unknown type), warnings for an unknown event, an empty rule, no rule, an empty include_repo_names (the template default), patterns matching no repository, protect_repo_names without patterns; schema errors for an unknown key, an enforcement outside the enum, a rule that is neither a list nor null. local-plan: '+ add org_actions_policy[name="&lt;n&gt;"]', one change per changed attribute, '- remove ...' (1 to delete), roles compared by name ('#2' == '#Maintain'). canonical-diff prints '@dependabot[bot]' as '@dependabot' (the [bot] markup is eaten). The template keys of newOrgActionsPolicy are inventoried since the matrix moved to main fa01483 (2026-11-26).
@@ -1640,7 +1623,7 @@ Details:
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
 - **`custom-properties.repository-values`** (covered, P2, `cli`): repository custom_properties values (single_select, multi_select lists, string); removals need another change (KB-005)
-    - Source: `otterdog/models/repository.py:115`, `otterdog/models/repository.py:1599-1609`, `otterdog/providers/github/rest/repo_client.py:957-978`
+    - Source: `otterdog/models/repository.py:115`, `otterdog/models/repository.py:1599-1609`, `otterdog/providers/github/rest/repo_client.py:968-989`
     - Properties (`repository`): `custom_properties`
     - Operations: add, modify, converge
     - Known bugs: KB-005, KB-016
@@ -1662,7 +1645,7 @@ Details:
 Details:
 
 - **`org-roles.lifecycle`** (covered, P2, `enterprise`): custom organization roles: name, description, base_role, permissions (add, change, remove)
-    - Source: `otterdog/models/role.py:33-57`, `otterdog/models/organization_role.py:39-67`, `otterdog/providers/github/rest/org_client.py:288-323`
+    - Source: `otterdog/models/role.py:33-57`, `otterdog/models/organization_role.py:39-67`, `otterdog/providers/github/rest/org_client.py:295-330`
     - Properties (`org-role`): `name`, `description`, `base_role`, `permissions`
     - Operations: add, modify, remove, converge
     - Notes: 0 Eclipse orgs use roles; removal is the guarded cleanup (-d) of the scenario
@@ -1684,12 +1667,12 @@ Details:
 |---|---|---|---|---|---|---|---|
 | `code-security.configuration.lifecycle` | organization code_security_configurations (orgs.newOrgCodeSecurityConfiguration): add, change (one PATCH, default_for_new_repos through PUT .../defaults), delete with -d, by name; foreign organization configurations are deletions (#892) | cli | free | P1 | **partial** | offline | `O-LPLAN-CODE-SECURITY`, `O-VAL-CODE-SECURITY`, `cli.code-security.configuration` |
 | `code-security.configuration.settings` | the settings of a code security configuration: GitHub Advanced Security products, dependency graph, Dependabot, code scanning default setup (runner), secret scanning (delegated bypass reviewers), private vulnerability reporting; null = not managed | cli | free | P2 | **partial** | offline | `O-VAL-CODE-SECURITY`, `O-LPLAN-CODE-SECURITY`, `cli.code-security.configuration` |
-| `code-security.repository-attachment` | repository code_security_configuration: the configuration attached to the repository (after creation; null keeps the attached one); the security settings it controls are not managed on the repository | cli | free | P1 | **partial** | offline | `O-LPLAN-CODE-SECURITY`, `O-VAL-CODE-SECURITY`, `cli.code-security.configuration` |
+| `code-security.repository-attachment` | repository code_security_configuration: the configuration attached to the repository (after creation; null keeps the attached one); the security settings it controls are not managed on the repository | cli | free | P1 | **partial** | offline | `O-LPLAN-CODE-SECURITY`, `O-VAL-CODE-SECURITY`, `cli.code-security.configuration`, `regression.code-security-attach-several-repositories` |
 
 Details:
 
 - **`code-security.configuration.lifecycle`** (partial, P1, `cli`): organization code_security_configurations (orgs.newOrgCodeSecurityConfiguration): add, change (one PATCH, default_for_new_repos through PUT .../defaults), delete with -d, by name; foreign organization configurations are deletions (#892)
-    - Source: `otterdog/models/organization_code_security_configuration.py:122-199`, `otterdog/models/organization_code_security_configuration.py:613-672`, `otterdog/providers/github/rest/org_client.py:325-519`, `otterdog/models/github_organization.py:1092-1107`
+    - Source: `otterdog/models/organization_code_security_configuration.py:122-199`, `otterdog/models/organization_code_security_configuration.py:613-672`, `otterdog/providers/github/rest/org_client.py:332-543`, `otterdog/models/github_organization.py:1092-1107`
     - Properties (`org-code-security-configuration`): `name`, `description`, `enforcement`, `default_for_new_repos`
     - Operations: add, modify, remove, plan, converge
     - Notes: verified offline with main d9dac78: '+ add org_code_security_configuration[name="&lt;n&gt;"]', '\~ description = "before" -&gt; "after"', '\~ default_for_new_repos = "none" -&gt; "public"', '- remove org_code_security_configuration[name="&lt;n&gt;"]' (1 to delete; applied only with -d). cli.code-security.configuration (fixed_in 1.8.0) creates, changes and deletes one live configuration; it has not run live yet and skips on release:latest.
@@ -1719,15 +1702,16 @@ Details:
         - org_level
         - an otterdog release &gt;= 1.8.0
 - **`code-security.repository-attachment`** (partial, P1, `cli`): repository code_security_configuration: the configuration attached to the repository (after creation; null keeps the attached one); the security settings it controls are not managed on the repository
-    - Source: `otterdog/models/repository.py:122`, `otterdog/models/repository.py:622-630`, `otterdog/models/repository.py:1570`, `otterdog/models/repository.py:1726-1744`, `otterdog/providers/github/rest/repo_client.py:357`
+    - Source: `otterdog/models/repository.py:122`, `otterdog/models/repository.py:622-630`, `otterdog/models/repository.py:1570`, `otterdog/models/repository.py:1726-1744`, `otterdog/providers/github/rest/repo_client.py:362`
     - Properties (`repository`): `code_security_configuration`
     - Operations: add, modify, coerce, plan, converge
-    - Notes: verified offline: '\~ code_security_configuration = null -&gt; "&lt;cfg&gt;"' (1 change); a null reference plans nothing; dependabot_alerts_enabled of an attached repository plans nothing (released setting) while an unattached repository plans '\~ dependabot_alerts_enabled = true -&gt; false'; an added repository with a configuration has no dependabot_alerts_enabled; an undefined (or differently cased) name is an error.
-    - Suggested: `cli.code-security.configuration`
+    - Known bugs: KB-091
+    - Notes: verified offline: '\~ code_security_configuration = null -&gt; "&lt;cfg&gt;"' (1 change); a null reference plans nothing; dependabot_alerts_enabled of an attached repository plans nothing (released setting) while an unattached repository plans '\~ dependabot_alerts_enabled = true -&gt; false'; an added repository with a configuration has no dependabot_alerts_enabled; an undefined (or differently cased) name is an error. Live: cli.code-security.configuration attaches one new repository (KB-091 on SUTs before 1.9.0); regression.code-security-attach-several-repositories (fixed_in 1.9.0, #972) attaches three existing repositories in one apply, then creates two with the configuration in one apply, and changes the configuration while they are attached.
+    - Suggested: `regression.code-security-attach-several-repositories`
     - Steps:
-        - attach an EXISTING repository (unarchived first by otterdog when archived) to the configuration in a later step
+        - attach an ARCHIVED repository: otterdog unarchives it first (PATCH /repos/{owner}/{repo} archived false), attaches it, then applies its other settings and archives it again when the configuration says so
     - Assert:
-        - oracle repo_code_security_configuration names the configuration; the repository security settings controlled by the configuration are not planned
+        - oracle repo_code_security_configuration names the configuration and repo archived as configured; apply.api sends the PATCH before POST .../attach
     - Needs:
         - target
         - org_level
@@ -1836,7 +1820,7 @@ Details:
 Details:
 
 - **`webhooks.org.lifecycle`** (covered, P0, `webhooks`): organization webhooks keyed by url: add, remove (apply -d), converge; GitHub records a ping delivery
-    - Source: `otterdog/models/webhook.py:43-58`, `otterdog/models/organization_webhook.py:24-65`, `otterdog/providers/github/rest/org_client.py:557-610`
+    - Source: `otterdog/models/webhook.py:43-58`, `otterdog/models/organization_webhook.py:24-65`, `otterdog/providers/github/rest/org_client.py:581-634`
     - Properties (`org-webhook`): `url`
     - Operations: add, remove, converge
     - Notes: 94 org webhooks in 87 Eclipse orgs (ci.eclipse.org)
@@ -1871,7 +1855,7 @@ Details:
     - Needs:
         - a fix of KB-004
 - **`webhooks.repo.lifecycle`** (covered, P0, `cli`): repository webhooks keyed by url: add, remove (nested, apply -d), converge; GitHub records ping deliveries (probe)
-    - Source: `otterdog/models/repo_webhook.py:24-31`, `otterdog/providers/github/rest/repo_client.py:385-438`, `otterdog/models/repository.py:1648-1654`
+    - Source: `otterdog/models/repo_webhook.py:24-31`, `otterdog/providers/github/rest/repo_client.py:396-449`, `otterdog/models/repository.py:1648-1654`
     - Properties (`repo-webhook`): `url`
     - Operations: add, remove, converge
     - Notes: 447 repository webhooks in 85 Eclipse orgs
@@ -1945,7 +1929,7 @@ Details:
     - Notes: selected [sel] then [sel, sel2] (oracle org_secret_repos exact / $unordered, converge); the same-apply case is the KB-022 step of cli.kb.org-secret-same-apply.
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`secrets-variables.org-variable.lifecycle`** (covered, P2, `cli`): organization variables: add, change value and visibility (public == GitHub 'all'), remove
-    - Source: `otterdog/models/organization_variable.py:27-122`, `otterdog/providers/github/rest/org_client.py:622-709`
+    - Source: `otterdog/models/organization_variable.py:27-122`, `otterdog/providers/github/rest/org_client.py:646-733`
     - Properties (`org-variable`): `name`, `value`, `visibility`
     - Operations: add, modify, remove, converge
     - Known bugs: KB-003, KB-028
@@ -1953,7 +1937,7 @@ Details:
     - Notes: 3 organization variables in 2 Eclipse orgs
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`secrets-variables.org-variable.selected-repositories`** (covered, P2, `cli`): organization variable visibility 'selected' with selected_repositories
-    - Source: `otterdog/models/organization_variable.py:91-93`, `otterdog/providers/github/rest/org_client.py:638-664`
+    - Source: `otterdog/models/organization_variable.py:91-93`, `otterdog/providers/github/rest/org_client.py:662-688`
     - Properties (`org-variable`): `selected_repositories`
     - Operations: add, modify, converge
     - Known bugs: KB-022, KB-096
@@ -1967,7 +1951,7 @@ Details:
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
 - **`secrets-variables.repo-variable.lifecycle`** (covered, P1, `cli`): repository variables: add, change value, remove; more than 10 variables (pagination)
-    - Source: `otterdog/models/repo_variable.py:24-31`, `otterdog/providers/github/rest/repo_client.py:1230-1283`
+    - Source: `otterdog/models/repo_variable.py:24-31`, `otterdog/providers/github/rest/repo_client.py:1241-1294`
     - Properties (`repo-variable`): `name`, `value`
     - Operations: add, modify, remove, converge
     - Known bugs: KB-003
@@ -1983,7 +1967,7 @@ Details:
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
 - **`secrets-variables.env-variable.lifecycle`** (covered, P2, `cli`): environment variables (orgs.newEnvVariable): add, change, remove; upper-case names
-    - Source: `otterdog/models/environment_variable.py:24-31`, `otterdog/providers/github/rest/repo_client.py:1055-1120`
+    - Source: `otterdog/models/environment_variable.py:24-31`, `otterdog/providers/github/rest/repo_client.py:1066-1131`
     - Properties (`env-variable`): `name`, `value`
     - Operations: add, modify, remove, converge
     - Known bugs: KB-003
@@ -2063,7 +2047,7 @@ Details:
 Details:
 
 - **`repositories.lifecycle`** (covered, P0, `cli`): repositories: create (POST /orgs/{org}/repos, settings patched after creation), change description, homepage, topics, delete (apply -d)
-    - Source: `otterdog/models/repository.py:72-82`, `otterdog/providers/github/rest/repo_client.py:140-196`, `otterdog/providers/github/rest/repo_client.py:298-345`, `otterdog/providers/github/rest/repo_client.py:607-627`
+    - Source: `otterdog/models/repository.py:72-82`, `otterdog/providers/github/rest/repo_client.py:145-201`, `otterdog/providers/github/rest/repo_client.py:303-350`, `otterdog/providers/github/rest/repo_client.py:618-638`
     - Properties (`repository`): `name`, `description`, `homepage`, `topics`
     - Operations: add, modify, remove, converge, import
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
@@ -2105,7 +2089,7 @@ Details:
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`repositories.default-branch`** (covered, P0, `cli`): default_branch: switch to an existing branch, otherwise rename the current default branch; skipped for empty repositories (1007 Eclipse overrides, 817 'master')
-    - Source: `otterdog/models/repository.py:83`, `otterdog/providers/github/rest/repo_client.py:833-852`, `otterdog/providers/github/rest/repo_client.py:314-315`
+    - Source: `otterdog/models/repository.py:83`, `otterdog/providers/github/rest/repo_client.py:844-863`, `otterdog/providers/github/rest/repo_client.py:319-320`
     - Properties (`repository`): `default_branch`
     - Operations: add, modify, converge
     - Notes: Covers the rename at creation (main-&gt;master), a rename of an existing repo (master-&gt;trunk), and a switch to the existing branch e2e/&lt;run&gt;/develop (created by a probe with Mutator.create_branch; trunk stays). The empty-repository skip is exercised by the auto_init false repository of tests/cli/test_repo_template.py.
@@ -2120,21 +2104,21 @@ Details:
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`repositories.security`** (covered, P1, `cli`): security analysis: secret_scanning, secret_scanning_push_protection, dependabot_alerts_enabled (vulnerability alerts), dependabot_security_updates_enabled, private_vulnerability_reporting_enabled (ignored on private repositories)
-    - Source: `otterdog/models/repository.py:98-102`, `otterdog/models/repository.py:150-158`, `otterdog/providers/github/rest/repo_client.py:854-940`, `otterdog/models/repository.py:588-595`
+    - Source: `otterdog/models/repository.py:98-102`, `otterdog/models/repository.py:150-158`, `otterdog/providers/github/rest/repo_client.py:865-951`, `otterdog/models/repository.py:588-595`
     - Properties (`repository`): `secret_scanning`, `secret_scanning_push_protection`, `dependabot_alerts_enabled`, `dependabot_security_updates_enabled`, `private_vulnerability_reporting_enabled`
     - Operations: add, modify, converge, coerce
     - Notes: 748 repos enable dependabot security updates, 215 set PVR, 207 push protection (198 disabled), 187 alerts (168 false). Each setting is checked through its own oracle kind (security_and_analysis, vulnerability-alerts, automated-security-fixes, private-vulnerability-reporting) with exact change counts (2, then 4). The last step also creates a repository with security updates enabled from the start.
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`repositories.code-scanning`** (covered, P1, `cli`): code scanning default setup: code_scanning_default_setup_enabled, query suite, languages (only disabled on new repositories when configured, #791)
-    - Source: `otterdog/models/repository.py:104-106`, `otterdog/providers/github/rest/repo_client.py:629-651`, `otterdog/providers/github/rest/repo_client.py:771-793`, `otterdog/models/repository.py:422-492`
+    - Source: `otterdog/models/repository.py:104-106`, `otterdog/providers/github/rest/repo_client.py:640-662`, `otterdog/providers/github/rest/repo_client.py:782-804`, `otterdog/models/repository.py:422-492`
     - Properties (`repository`): `code_scanning_default_setup_enabled`, `code_scanning_default_query_suite`, `code_scanning_default_languages`
     - Operations: add, modify, converge, validate
     - Notes: An existing repository; a probe commits a Python file and a dispatch-only workflow and waits until Python is detected. The setup is then configured with the extended suite for languages [actions, python] (state check timeout 600 s before converge) and disabled. cli.repo.code-scanning-languages (fixed_in 1.9.0): a TypeScript repository enabled for 'javascript-typescript' (#922: sent as the combined value), 'actions' added (#941: the change shows the missing language only, analyzed ones kept), [] and a dropped analyzed language plan nothing (#941: minimum set), disabled, enabled again without languages (none sent). O-LPLAN-CODE-SCANNING-LANGUAGES: offline, [] is never compared (#941), enable/disable and a disabled setup's languages plan the same on every SUT.
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`repositories.pages`** (partial, P1, `cli`): GitHub Pages: gh_pages_build_type disabled | legacy (source branch/path) | workflow, gh_pages_visibility (enterprise)
-    - Source: `otterdog/models/repository.py:108-111`, `otterdog/providers/github/rest/repo_client.py:652-735`, `otterdog/models/environment.py:161-173`
+    - Source: `otterdog/models/repository.py:108-111`, `otterdog/providers/github/rest/repo_client.py:663-746`, `otterdog/models/environment.py:161-173`
     - Properties (`repository`): `gh_pages_build_type`, `gh_pages_source_branch`, `gh_pages_source_path`, `gh_pages_visibility`
     - Operations: add, modify, remove, converge
     - Notes: 309 repos set gh_pages_build_type (legacy 223, workflow 79); 336 of the 408 environments are github-pages, which otterdog never removes while pages are enabled. Covers legacy pages from main /, a change of the source path alone (regression #450), workflow pages with the github-pages environment, then disabled with apply -d removing the environment.
@@ -2150,20 +2134,20 @@ Details:
         - capability private_pages
         - org_level
 - **`repositories.template-repositories`** (covered, P2, `cli`): is_template, template_repository (create from a template, read-only afterwards), post_process_template_content (mustache-rendered files), auto_init
-    - Source: `otterdog/models/repository.py:80-81`, `otterdog/models/repository.py:126-127`, `otterdog/providers/github/rest/repo_client.py:240-296`, `otterdog/providers/github/rest/repo_client.py:323-324`
+    - Source: `otterdog/models/repository.py:80-81`, `otterdog/models/repository.py:126-127`, `otterdog/providers/github/rest/repo_client.py:245-301`, `otterdog/providers/github/rest/repo_client.py:328-329`
     - Properties (`repository`): `is_template`, `template_repository`, `post_process_template_content`, `auto_init`
     - Operations: add, converge
     - Notes: template_repository is read-only: changing it later prints the read-only note (verified offline). 12 repos in 3 orgs use templates, 6 orgs mark templates. Covers is_template, template_repository (oracle template_repository.full_name), post_process_template_content (README.md rendered with org/repo, NOTICE.md not listed stays raw), and auto_init false (no branches).
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
 - **`repositories.fork`** (covered, P2, `cli`): forked_repository '&lt;owner&gt;/&lt;repo&gt;' and fork_default_branch_only: create the repository as a fork (13 repos in 7 orgs)
-    - Source: `otterdog/models/repository.py:117-118`, `otterdog/providers/github/rest/repo_client.py:210-238`, `otterdog/models/repository.py:931-932`
+    - Source: `otterdog/models/repository.py:117-118`, `otterdog/providers/github/rest/repo_client.py:215-243`, `otterdog/models/repository.py:931-932`
     - Properties (`repository`): `forked_repository`, `fork_default_branch_only`
     - Operations: add, converge
     - Notes: Forks octocat/Hello-World with default_branch master and fork_default_branch_only; the oracle checks fork and parent.full_name, and the branches equal [master].
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`repositories.rename`** (covered, P1, `cli`): rename through aliases: ['&lt;old name&gt;'] (one PATCH, nested objects addressed by the new name, #472)
-    - Source: `otterdog/models/repository.py:125`, `otterdog/models/repository.py:284-288`, `otterdog/providers/github/rest/repo_client.py:169-172`
+    - Source: `otterdog/models/repository.py:125`, `otterdog/models/repository.py:284-288`, `otterdog/providers/github/rest/repo_client.py:174-177`
     - Properties (`repository`): `aliases`
     - Operations: rename, modify, converge
     - Notes: 34 aliases in 20 Eclipse orgs; offline counterpart: plan-semantics.rename-aliases
@@ -2181,7 +2165,7 @@ Details:
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`repositories.immutable-releases`** (covered, P2, `cli`): repository immutable_releases_enabled (PUT/DELETE /repos/{o}/{r}/immutable-releases); not managed while the organization enforces it (#665)
-    - Source: `otterdog/models/repository.py:97`, `otterdog/models/repository.py:384-385`, `otterdog/models/repository.py:409-420`, `otterdog/providers/github/rest/repo_client.py:122-156`
+    - Source: `otterdog/models/repository.py:97`, `otterdog/models/repository.py:384-385`, `otterdog/models/repository.py:409-420`, `otterdog/providers/github/rest/repo_client.py:127-161`
     - Properties (`repository`): `immutable_releases_enabled`
     - Operations: add, modify, coerce, plan, converge
     - Known bugs: KB-033
@@ -2206,7 +2190,7 @@ Details:
 
 ## Repository Actions settings
 
-`repo-workflows`: 7 features, 5 covered, 2 partial, 0 gaps (weighted 86%).
+`repo-workflows`: 7 features, 6 covered, 1 partial, 0 gaps (weighted 93%).
 
 | Id | Feature | Tier | Plan | Prio | Status | Verified | Covered by |
 |---|---|---|---|---|---|---|---|
@@ -2216,7 +2200,7 @@ Details:
 | `repo-workflows.fork-pr-approval` | repository fork_pr_approval_policy (skipped for private repositories: GitHub answers 422, #635) | cli | free | P2 | covered | live | `regression.private-repo-template-defaults`, `cli.repo.actions` |
 | `repo-workflows.sha-pinning` | repository sha_pinning_required (actions pinned to a full-length commit SHA; ignored while the org requires it; #946, 1.9.0) | cli | free | P2 | covered | offline, live | `cli.repo.actions.sha-pinning`, `O-VAL-REPO-WORKFLOWS`, `O-LPLAN-IGNORED-FIELDS` |
 | `repo-workflows.cache-size` | repository max_cache_size_gb (cache storage limit; cost-related above defaults.cost_policy.free_max_cache_size_gb) | cli | free | P2 | **partial** | **unverified** | `cli.repo.cache-limit` |
-| `repo-workflows.actions-policies` | repository actions_policies (orgs.newRepoActionsPolicy): add (also with a new repository), change, delete with -d, by name; left as they are on an archived repository, applied before the archiving patch of the same apply (#947) | cli | free | P1 | **partial** | offline, live | `O-VAL-ACTIONS-POLICIES`, `O-LPLAN-ACTIONS-POLICIES`, `cli.workflows.repo-actions-policies` |
+| `repo-workflows.actions-policies` | repository actions_policies (orgs.newRepoActionsPolicy): add (also with a new repository), change, delete with -d, by name; left as they are on an archived repository, applied before the archiving patch of the same apply (#947) | cli | free | P1 | covered | offline, live | `O-VAL-ACTIONS-POLICIES`, `O-LPLAN-ACTIONS-POLICIES`, `cli.workflows.repo-actions-policies` |
 
 Details:
 
@@ -2229,7 +2213,7 @@ Details:
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`repo-workflows.allowed-actions`** (covered, P2, `cli`): repository allowed_actions local_only | selected with the selected-actions properties (managed only when stricter than the org)
-    - Source: `otterdog/models/workflow_settings.py:43-46`, `otterdog/models/repo_workflow_settings.py:56-59`, `otterdog/providers/github/rest/repo_client.py:1394-1416`
+    - Source: `otterdog/models/workflow_settings.py:43-46`, `otterdog/models/repo_workflow_settings.py:56-59`, `otterdog/providers/github/rest/repo_client.py:1405-1427`
     - Properties (`repo-workflows`): `allowed_actions`, `allow_github_owned_actions`, `allow_verified_creator_actions`, `allow_action_patterns`
     - Operations: modify, coerce, converge
     - Known bugs: KB-029
@@ -2239,7 +2223,7 @@ Details:
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`repo-workflows.default-permissions`** (covered, P0, `cli`): repository default_workflow_permissions and actions_can_approve_pull_request_reviews (1354 Eclipse repos set write; unmanaged while the org is 'read' / approvals false)
-    - Source: `otterdog/models/workflow_settings.py:47-48`, `otterdog/models/repo_workflow_settings.py:61-65`, `otterdog/providers/github/rest/repo_client.py:1418-1440`
+    - Source: `otterdog/models/workflow_settings.py:47-48`, `otterdog/models/repo_workflow_settings.py:61-65`, `otterdog/providers/github/rest/repo_client.py:1429-1451`
     - Properties (`repo-workflows`): `default_workflow_permissions`, `actions_can_approve_pull_request_reviews`
     - Operations: modify, coerce, converge
     - Notes: the example template's org default_workflow_permissions 'read' makes the repository value unmanaged: a scenario must set the org to 'write' (org_level) first. With the org at 'write', the repository goes 'read' -&gt; 'write'. actions_can_approve_pull_request_reviews false/true is set at repository level in both scenarios. The coercion with the org at 'read' is covered by cli.org.workflow-permissions.
@@ -2247,7 +2231,7 @@ Details:
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
     - Verified on `org-level` with `v1.8.0`: run `tp23ue25` (2026-11-25)
 - **`repo-workflows.fork-pr-approval`** (covered, P2, `cli`): repository fork_pr_approval_policy (skipped for private repositories: GitHub answers 422, #635)
-    - Source: `otterdog/models/workflow_settings.py:49-58`, `otterdog/providers/github/rest/repo_client.py:1442-1466`
+    - Source: `otterdog/models/workflow_settings.py:49-58`, `otterdog/providers/github/rest/repo_client.py:1453-1477`
     - Properties (`repo-workflows`): `fork_pr_approval_policy`
     - Operations: modify, converge
     - Notes: all_external_contributors on a public repository, read through repo_fork_pr_approval.
@@ -2256,13 +2240,13 @@ Details:
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`repo-workflows.sha-pinning`** (covered, P2, `cli`): repository sha_pinning_required (actions pinned to a full-length commit SHA; ignored while the org requires it; #946, 1.9.0)
-    - Source: `otterdog/models/repo_workflow_settings.py:67-68`, `otterdog/models/repo_workflow_settings.py:132-137`, `otterdog/providers/github/rest/repo_client.py:1320-1336`
+    - Source: `otterdog/models/repo_workflow_settings.py:67-68`, `otterdog/models/repo_workflow_settings.py:132-137`, `otterdog/providers/github/rest/repo_client.py:1331-1347`
     - Properties (`repo-workflows`): `sha_pinning_required`
     - Operations: add, modify, validate, coerce, converge
     - Notes: live (fixed_in 1.9.0): created requiring it, then false, then removed, PUT .../actions/permissions and repo_actions read back. Offline: the Info of a repository not requiring it under an org that does, the coerced (noop) and managed plans; older SUTs refuse the key at load (SUT_EXPECTATIONS asserts per SUT).
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
 - **`repo-workflows.cache-size`** (partial, P2, `cli`): repository max_cache_size_gb (cache storage limit; cost-related above defaults.cost_policy.free_max_cache_size_gb)
-    - Source: `otterdog/models/workflow_settings.py:60-100`, `otterdog/providers/github/rest/repo_client.py:1360-1392`
+    - Source: `otterdog/models/workflow_settings.py:60-100`, `otterdog/providers/github/rest/repo_client.py:1371-1403`
     - Properties (`repo-workflows`): `max_cache_size_gb`
     - Operations: modify, converge
     - Known bugs: KB-007
@@ -2275,22 +2259,12 @@ Details:
     - Needs:
         - target
         - available: kind `repo_cache_storage_limit`
-- **`repo-workflows.actions-policies`** (partial, P1, `cli`): repository actions_policies (orgs.newRepoActionsPolicy): add (also with a new repository), change, delete with -d, by name; left as they are on an archived repository, applied before the archiving patch of the same apply (#947)
-    - Source: `otterdog/models/repo_actions_policy.py:27-98`, `otterdog/providers/github/rest/repo_client.py:515-591`, `otterdog/models/repository.py:1716-1723`
+- **`repo-workflows.actions-policies`** (covered, P1, `cli`): repository actions_policies (orgs.newRepoActionsPolicy): add (also with a new repository), change, delete with -d, by name; left as they are on an archived repository, applied before the archiving patch of the same apply (#947)
+    - Source: `otterdog/models/repo_actions_policy.py:27-98`, `otterdog/providers/github/rest/repo_client.py:526-602`, `otterdog/models/repository.py:1716-1723`
     - Properties (`repo-actions-policy`): `name`, `enforcement`, `include_workflows`, `exclude_workflows`, `allowed_actors`, `allowed_events`
     - Operations: add, modify, remove, archive, validate, plan, converge
-    - Notes: sources at main 639eaea (#947). Verified offline with the PR head c67a7f0: '+ add repo_actions_policy[name="&lt;n&gt;", repository=&lt;r&gt;]' (2 to add with a new repository), one change per changed attribute, '- remove ...'; a repository that stays archived plans nothing for its policies (noop), a repository archived by the same plan plans both changes. A repository policy refuses the organization's repository keys (schema).
+    - Notes: sources at main 639eaea (#947), released in v1.9.0: cli.workflows.repo-actions-policies (fixed_in 1.9.0) runs strictly on release:latest; it passed live on main fa01483 (same #947 code as v1.9.0, automation instance, 2026-11-25). Verified offline with the PR head c67a7f0: '+ add repo_actions_policy[name="&lt;n&gt;", repository=&lt;r&gt;]' (2 to add with a new repository), one change per changed attribute, '- remove ...'; a repository that stays archived plans nothing for its policies (noop), a repository archived by the same plan plans both changes. A repository policy refuses the organization's repository keys (schema).
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
-    - Suggested: `cli.workflows.repo-actions-policies` in `scenarios/cli/workflows/repo-actions-policies.yaml`
-    - Steps:
-        - run the scenario on a test organization with branch:main, the enterprise instance first, then on the first release containing #947
-    - Assert:
-        - POST/PUT/DELETE of .../actions/policies per step; archive in the same apply sends the policy PUT and the archiving PATCH; covered on the default SUT once a release contains #947
-    - Needs:
-        - target
-        - an otterdog release &gt;= 1.9.0
-        - the plans offering Actions policies (unknown)
-        - available: kind `repo_actions_policy`
 
 <a id="branch-protection"></a>
 
@@ -2414,7 +2388,7 @@ Details:
 Details:
 
 - **`rulesets.repo.lifecycle`** (covered, P1, `cli`): repository rulesets keyed by name with ref conditions include_refs / exclude_refs (\~DEFAULT_BRANCH, \~ALL, refs/heads/\*): add, change, remove
-    - Source: `otterdog/models/ruleset.py:836-844`, `otterdog/models/repo_ruleset.py:24-97`, `otterdog/providers/github/rest/repo_client.py:440-597`
+    - Source: `otterdog/models/ruleset.py:836-844`, `otterdog/models/repo_ruleset.py:24-97`, `otterdog/providers/github/rest/repo_client.py:451-608`
     - Properties (`repo-ruleset`): `name`, `include_refs`, `exclude_refs`
     - Operations: add, modify, remove, converge
     - Verified on `enterprise` with `main-fa01483`: run `tp28q9d7` (2026-11-25)
@@ -2491,7 +2465,7 @@ Details:
     - Verified on `enterprise` with `main-fa01483`: run `tp28q9d7` (2026-11-25)
     - Verified on `enterprise` with `v1.8.0`: run `tp20305a` (2026-11-25)
 - **`rulesets.org.repository-conditions`** (covered, P2, `enterprise`): organization rulesets: include_repo_names / exclude_repo_names (fnmatch, '\~ALL'), protect_repo_names; enterprise plan in otterdog
-    - Source: `otterdog/models/organization_ruleset.py:27-35`, `otterdog/models/organization_ruleset.py:51-97`, `otterdog/providers/github/rest/org_client.py:956-1022`
+    - Source: `otterdog/models/organization_ruleset.py:27-35`, `otterdog/models/organization_ruleset.py:51-97`, `otterdog/providers/github/rest/org_client.py:980-1046`
     - Properties (`org-ruleset`): `include_repo_names`, `exclude_repo_names`, `protect_repo_names`
     - Operations: add, modify, remove, converge, validate
     - Known bugs: KB-009, KB-023
@@ -2623,7 +2597,7 @@ Details:
 Details:
 
 - **`environments.lifecycle`** (covered, P0, `cli`): deployment environments keyed by name: add, change, remove (github-pages is never removed while pages are enabled)
-    - Source: `otterdog/models/environment.py:58`, `otterdog/models/environment.py:161-173`, `otterdog/models/environment.py:347-424`, `otterdog/providers/github/rest/repo_client.py:1004-1053`
+    - Source: `otterdog/models/environment.py:58`, `otterdog/models/environment.py:161-173`, `otterdog/models/environment.py:347-424`, `otterdog/providers/github/rest/repo_client.py:1015-1064`
     - Properties (`environment`): `name`
     - Operations: add, modify, remove, converge
     - Notes: Live removal from an existing repository: '- remove environment' with apply -d, environment absent, repository kept. Private repositories (min_plan team, requires private_repo_environments) in cli.environment.private.
@@ -2643,7 +2617,7 @@ Details:
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
 - **`environments.branch-policies`** (covered, P0, `cli`): deployment_branch_policy all | protected | selected with branch_policies (branch patterns, 'tag:&lt;pattern&gt;' for tags)
-    - Source: `otterdog/models/environment.py:62-63`, `otterdog/models/environment.py:190-209`, `otterdog/models/environment.py:248-270`, `otterdog/providers/github/rest/repo_client.py:1158-1228`
+    - Source: `otterdog/models/environment.py:62-63`, `otterdog/models/environment.py:190-209`, `otterdog/models/environment.py:248-270`, `otterdog/providers/github/rest/repo_client.py:1169-1239`
     - Properties (`environment`): `deployment_branch_policy`, `branch_policies`
     - Operations: add, modify, remove, converge, validate
     - Known bugs: KB-036
@@ -2667,12 +2641,12 @@ Details:
 | `receiver.empty-body` | a JSON body 'null' answers 400 'Request body must contain data' | offline | free | P2 | covered | offline | `tests/offline/test_webapp_contract.py::test_rejections_name_what_is_wrong` |
 | `receiver.accepted` | valid deliveries answer 204 whatever the hooks do: ping, events nobody handles, unknown installations ("received event for unknown installation '&lt;id&gt;'") | offline | free | P0 | covered | offline, live | `tests/offline/test_webapp_contract.py::test_webhook_receiver_contract`, `tests/webhooks/test_app_delivery.py::test_config_pr_delivery_is_relayed`, `tests/offline/test_webapp_contract.py::test_replayed_delivery_is_processed_again` |
 | `receiver.hook-exception` | an exception in a hook is logged with the delivery context ('failed to process webhook delivery &lt;id&gt; for event ...') and propagates (500) | offline | free | P2 | covered | offline | `tests/offline/test_webapp_runtime.py::test_database_outage` |
-| `receiver.event-logging` | event descriptions are logged per delivery; formatting errors never block processing; workflow_job/workflow_run are only logged for queued/completed | offline | free | P2 | covered | offline | `tests/offline/test_webapp_contract.py::test_workflow_events_are_described_selectively`, `tests/offline/test_webapp_contract.py::test_unformattable_events_are_still_processed`, `tests/offline/test_webapp_contract.py::test_form_encoded_delivery_is_processed`, `tests/offline/test_webapp_contract.py::test_replayed_delivery_is_processed_again` |
+| `receiver.event-logging` | event descriptions are logged per delivery; formatting errors never block processing; workflow_job is only logged when queued, workflow_run never since #944 (v1.9.0; when completed before) | offline | free | P2 | covered | offline | `tests/offline/test_webapp_contract.py::test_workflow_events_are_described_selectively`, `tests/offline/test_webapp_contract.py::test_unformattable_events_are_still_processed`, `tests/offline/test_webapp_contract.py::test_form_encoded_delivery_is_processed`, `tests/offline/test_webapp_contract.py::test_replayed_delivery_is_processed_again` |
 
 Details:
 
 - **`receiver.endpoint`** (covered, P0, `offline`): POST GITHUB_WEBHOOK_ENDPOINT (default /github-webhook/receive); the webapp refuses to start without GITHUB_WEBHOOK_SECRET
-    - Source: `otterdog/webapp/webhook/github_webhook.py:28-47`, `otterdog/webapp/config.py:105`
+    - Source: `otterdog/webapp/webhook/github_webhook.py:28-47`, `otterdog/webapp/config.py:103`
     - Operations: api, config, security
     - Known bugs: KB-012
     - Notes: GITHUB_WEBHOOK_ENDPOINT moves the receiver, the default path then answers 404
@@ -2695,7 +2669,7 @@ Details:
     - Operations: api, error
     - Notes: null body 400 'Request body must contain data' (+ 'rejecting webhook delivery &lt;id&gt; for event 'ping': empty body' with #775); undecodable JSON 400 'Failed to decode JSON'
 - **`receiver.accepted`** (covered, P0, `offline`): valid deliveries answer 204 whatever the hooks do: ping, events nobody handles, unknown installations ("received event for unknown installation '&lt;id&gt;'")
-    - Source: `otterdog/webapp/webhook/github_webhook.py:103-121`, `otterdog/webapp/webhook/__init__.py:423-429`
+    - Source: `otterdog/webapp/webhook/github_webhook.py:103-121`, `otterdog/webapp/webhook/__init__.py:387-393`
     - Operations: api, event
     - Known bugs: KB-017
     - Notes: a redelivery (same bytes and X-GitHub-Delivery) is accepted and processed again (no deduplication)
@@ -2704,8 +2678,8 @@ Details:
     - Source: `otterdog/webapp/webhook/github_webhook.py:106-119`, `otterdog/webapp/webhook/github_webhook.py:209-226`
     - Operations: api, error
     - Notes: MongoDB stopped: pull_request 500 and (with #775) 'failed to process webhook delivery &lt;id&gt; for event 'pull_request' in hook 'on_pull_request_received': action='opened', ...'; recovered after start_service
-- **`receiver.event-logging`** (covered, P2, `offline`): event descriptions are logged per delivery; formatting errors never block processing; workflow_job/workflow_run are only logged for queued/completed
-    - Source: `otterdog/webapp/webhook/github_webhook.py:123-147`, `otterdog/webapp/webhook/github_webhook.py:196-206`
+- **`receiver.event-logging`** (covered, P2, `offline`): event descriptions are logged per delivery; formatting errors never block processing; workflow_job is only logged when queued, workflow_run never since #944 (v1.9.0; when completed before)
+    - Source: `otterdog/webapp/webhook/github_webhook.py:123-147`, `otterdog/webapp/webhook/github_webhook.py:195-206`
     - Operations: event
     - Notes: The outline's sender-null pull_request fails the pydantic model; the tests use a push with pusher null (TypeError path, processed by the push hook) and a push without pusher (KeyError path, debug only)
 
@@ -2726,36 +2700,36 @@ Details:
 | `webapp-events.issue-comment` | issue_comment created / edited on a config-repo pull request: the first matching /otterdog command runs (issues and other repositories are ignored) | webapp | free | P1 | covered | live | `tests/webapp/test_commands.py::test_help_command`, `tests/webapp/test_commands.py::test_validate_command`, `tests/webapp/test_commands.py::test_comment_matching_and_edits` |
 | `webapp-events.push` | push to the default branch: config repo -&gt; FetchConfigTask (+ policies/blueprints reload when otterdog/policies or otterdog/blueprints change); any repo -&gt; re-evaluate matching blueprints; the configs repo -&gt; reload otterdog.json and every installation | webapp | free | P0 | covered | live | `tests/webapp/test_boot.py::test_webapp_boot`, `tests/webapp/test_merge_apply.py::test_merge_applies_config`, `tests/webapp/test_blueprints.py::test_global_definitions_reload_on_configs_push`, `tests/webapp/test_blueprints.py::test_required_file_remediation` |
 | `webapp-events.installation` | installation created / deleted / suspend / unsuspend: installation status NOT_INSTALLED, SUSPENDED, INSTALLED (+ data refresh) | webapp | free | P2 | covered | live | `tests/webapp/test_installation_events.py::test_installation_events_update_the_record` |
-| `webapp-events.workflow-events` | workflow_job queued -&gt; macos_large_runners policy; workflow_run completed -&gt; dependency_track_upload policy | webapp | free | P2 | covered | offline, live | `tests/webapp/test_policies.py::test_macos_large_runner_jobs_are_cancelled_unless_allowed`, `tests/webapp/test_policies.py::test_sbom_upload_to_dependency_track`, `tests/offline/test_webapp_contract.py::test_workflow_events_are_described_selectively` |
+| `webapp-events.workflow-events` | workflow_job queued -&gt; macos_large_runners policy (workflow_run is no longer handled since #944, v1.9.0) | webapp | free | P2 | covered | offline, live | `tests/webapp/test_policies.py::test_macos_large_runner_jobs_are_cancelled_unless_allowed`, `tests/offline/test_webapp_contract.py::test_workflow_events_are_described_selectively` |
 
 Details:
 
 - **`webapp-events.pr-opened`** (covered, P0, `webapp`): pull_request opened on the config repo: UpdatePullRequestTask; non-draft: help comment, team membership, validation and sync check
-    - Source: `otterdog/webapp/webhook/__init__.py:112-174`
+    - Source: `otterdog/webapp/webhook/__init__.py:111-173`
     - Operations: event, task
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-events.pr-synchronize`** (covered, P0, `webapp`): pull_request synchronize (new commits): re-validation and sync check of the new head (sync status propagated from the previous commit within an hour)
-    - Source: `otterdog/webapp/webhook/__init__.py:151-174`, `otterdog/webapp/tasks/check_sync.py:89-122`
+    - Source: `otterdog/webapp/webhook/__init__.py:150-173`, `otterdog/webapp/tasks/check_sync.py:89-122`
     - Operations: event, task, status
     - Notes: W-PR-SYNCHRONIZE (P0): three commits, a validate comment per head sha (previous minimized), success/success/error, /api valid false after the broken commit; the sync status of commits 2 and 3 is copied (one non-pending status, no pending one).
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-events.pr-draft`** (covered, P1, `webapp`): draft pull requests: converted_to_draft only updates the record; ready_for_review triggers help, team membership, validation and sync check; drafts are never validated on open
-    - Source: `otterdog/webapp/webhook/__init__.py:112-174`
+    - Source: `otterdog/webapp/webhook/__init__.py:111-173`
     - Operations: event, task
     - Notes: W-PR-DRAFT (P1): draft opened -&gt; record only (draft true, no comment, no status, delivery+quiesce); mark_ready -&gt; help, team-info, validate comments, success, sync, draft false; convert_to_draft -&gt; draft true, no new comment/status.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-events.pr-reopened`** (covered, P2, `webapp`): pull_request reopened: re-validation and sync check; otterdog/\* branches also refresh their blueprint status
-    - Source: `otterdog/webapp/webhook/__init__.py:99-107`, `otterdog/webapp/webhook/__init__.py:151-174`
+    - Source: `otterdog/webapp/webhook/__init__.py:98-106`, `otterdog/webapp/webhook/__init__.py:150-173`
     - Operations: event, task
     - Notes: W-PR-REOPEN (P2): unmerged close drops the /api record, no ApplyChangesTask/apply comment; reopen -&gt; open record (not_applied), new validate comment for the same sha, a second pending validation status. The otterdog/\* blueprint-status part is exercised by W-BP-DISMISS (reopen of a remediation PR).
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-events.pr-closed`** (covered, P0, `webapp`): pull_request closed: merged into the default branch -&gt; ApplyChangesTask; closed unmerged -&gt; record closed; otterdog/\* head branches are deleted and their blueprint status updated
-    - Source: `otterdog/webapp/webhook/__init__.py:89-107`, `otterdog/webapp/webhook/__init__.py:176-187`
+    - Source: `otterdog/webapp/webhook/__init__.py:88-106`, `otterdog/webapp/webhook/__init__.py:175-186`
     - Operations: event, task
     - Notes: W-PR-CLOSED (P0): an unmerged close (record gone, no ApplyChangesTask, no apply comment, repo not created) and a PR merged into a side base branch (recorded merged/not_applied, no ApplyChangesTask, no comment, repo not created). W-OPEN-PR-BRANCH covers the otterdog/\* branch deletion.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-events.review`** (partial, P1, `webapp`): pull_request_review submitted / edited / dismissed: UpdatePullRequestTask with the review (approvals recomputed, auto-merge offered when eligible)
-    - Source: `otterdog/webapp/webhook/__init__.py:192-221`, `otterdog/webapp/tasks/update_pull_request.py:45-55`
+    - Source: `otterdog/webapp/webhook/__init__.py:191-220`, `otterdog/webapp/tasks/update_pull_request.py:45-55`
     - Operations: event, task, permission
     - Notes: W-AUTOMERGE-DISMISS (P1): REQUEST_CHANGES -&gt; has_required_approvals false (no offer), approval -&gt; true + automerge comment, admin dismissal -&gt; false, /otterdog merge refused ('No approval from a member of'), PR open.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
@@ -2769,25 +2743,25 @@ Details:
         - identities approver, author
         - harness: Mutator.edit_review (PUT /repos/{o}/{r}/pulls/{n}/reviews/{id}) and ConfigRepoFlow.edit_review
 - **`webapp-events.issue-comment`** (covered, P1, `webapp`): issue_comment created / edited on a config-repo pull request: the first matching /otterdog command runs (issues and other repositories are ignored)
-    - Source: `otterdog/webapp/webhook/__init__.py:224-249`, `otterdog/webapp/webhook/comment_handlers.py:36-37`
+    - Source: `otterdog/webapp/webhook/__init__.py:223-248`, `otterdog/webapp/webhook/comment_handlers.py:36-37`
     - Operations: event, comment
     - Notes: W-CMD-NEG (P1): edited comment re-runs its command (new help comment, previous minimized), deleted comment ignored (delivery observed + quiesce), synthetic issue_comment on an issue of the config repo and on a PR of another repository schedule no task.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-events.push`** (covered, P0, `webapp`): push to the default branch: config repo -&gt; FetchConfigTask (+ policies/blueprints reload when otterdog/policies or otterdog/blueprints change); any repo -&gt; re-evaluate matching blueprints; the configs repo -&gt; reload otterdog.json and every installation
-    - Source: `otterdog/webapp/webhook/__init__.py:252-336`, `otterdog/webapp/tasks/fetch_config.py:66-114`
+    - Source: `otterdog/webapp/webhook/__init__.py:251-335`, `otterdog/webapp/tasks/fetch_config.py:66-114`
     - Operations: event, task, state
     - Known bugs: KB-015
     - Notes: W-MERGE-APPLY waits for the relayed push of the merge commit, a finished FetchConfigTask created after the merge and /api/organizations/&lt;org&gt; listing the new repository with its description (the stored sha is the blob sha and is not exposed by the API). A push to the configs repository reloading the global definitions is W-BP-GLOBAL-PUSH (KB-015, scoped xfail), a push to a project repository re-evaluating blueprints is W-BP-REQUIRED-FILE (a deleted strict file is re-added at once); the boot checks the FetchConfigTask of /internal/init.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-events.installation`** (covered, P2, `webapp`): installation created / deleted / suspend / unsuspend: installation status NOT_INSTALLED, SUSPENDED, INSTALLED (+ data refresh)
-    - Source: `otterdog/webapp/webhook/__init__.py:339-348`, `otterdog/webapp/db/service.py:71-117`
+    - Source: `otterdog/webapp/webhook/__init__.py:338-347`, `otterdog/webapp/db/service.py:71-117`
     - Operations: event, state
     - Notes: W-INSTALLATION-EVENTS (P2): signed synthetic installation deliveries for the real id: suspend -&gt; suspended, unsuspend -&gt; installed + finished FetchConfigTask and FetchAllPullRequestsTask, deleted -&gt; not_installed with id 0, created -&gt; installed with the real id + refresh; /internal/init restores on failure. Routing verified against the 9bdeb75 image locally.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
-- **`webapp-events.workflow-events`** (covered, P2, `webapp`): workflow_job queued -&gt; macos_large_runners policy; workflow_run completed -&gt; dependency_track_upload policy
-    - Source: `otterdog/webapp/webhook/__init__.py:351-420`
+- **`webapp-events.workflow-events`** (covered, P2, `webapp`): workflow_job queued -&gt; macos_large_runners policy (workflow_run is no longer handled since #944, v1.9.0)
+    - Source: `otterdog/webapp/webhook/__init__.py:350-384`
     - Operations: event, task
-    - Notes: workflow_job queued: W-POL-MACOS (the run on a macOS larger runner is cancelled unless allowed, the /admin/policies counters change); workflow_run completed: W-POL-SBOM (UploadSBOMTask, PUT /api/v1/bom of the Dependency-Track mock); offline, the receiver describes workflow_job only when queued and workflow_run only when completed.
+    - Notes: workflow_job queued: W-POL-MACOS (the run on a macOS larger runner is cancelled unless allowed, the /admin/policies counters change); offline, the receiver describes workflow_job only when queued. #944 (ee60e69, v1.9.0) removed the workflow_run hook with the dependency_track_upload policy: the event is still delivered to Apps subscribed to it and never described (EVENT_FILTER returns False); on older webapps a workflow_run completed scheduled UploadSBOMTask (W-POL-SBOM tested it until v1.9.0 became release:latest).
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 
 <a id="webapp-commands"></a>
@@ -2858,7 +2832,7 @@ Details:
     - Notes: W-CMD-VALIDATE-INFO (P2): dummy repo secret: default comment has 'there have been N validation infos' and no Info line; /otterdog validate info prints 'repo_secret[name=...] only has a dummy value, resource will be skipped.' and no hint; first comment minimized.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-commands.matching`** (covered, P2, `webapp`): command matching: re.match at the start of the comment, no word boundary ('/otterdog helpme' runs help), first handler wins, text after the command ignored
-    - Source: `otterdog/webapp/webhook/comment_handlers.py:36-37`, `otterdog/webapp/webhook/__init__.py:61-69`, `otterdog/webapp/webhook/__init__.py:242-247`
+    - Source: `otterdog/webapp/webhook/comment_handlers.py:36-37`, `otterdog/webapp/webhook/__init__.py:60-68`, `otterdog/webapp/webhook/__init__.py:241-246`
     - Operations: comment, event
     - Notes: W-CMD-NEG (P1) instead of the separate W-CMD-MATCHING/W-CMD-EDITED (one PR, the docs/scenario-catalog.md planned id): 'please /otterdog help' ignored, '/otterdog validate' validates, '/otterdog helpme, ...' helps (prefix match), '/otterdog validate\n/otterdog help' runs validate only. All cases also verified against the 9bdeb75 webapp image locally.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
@@ -2986,7 +2960,7 @@ Details:
     - Known bugs: KB-018
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-pr.delete-otterdog-branch`** (covered, P2, `webapp`): closing a PR whose head branch starts with 'otterdog/' deletes the branch (open-pr and blueprint remediation branches)
-    - Source: `otterdog/webapp/webhook/__init__.py:89-97`, `otterdog/webapp/tasks/delete_branch.py:29-42`
+    - Source: `otterdog/webapp/webhook/__init__.py:88-96`, `otterdog/webapp/tasks/delete_branch.py:29-42`
     - Operations: task, event
     - Notes: W-OPEN-PR-BRANCH in tests/webapp (not tests/cli): PR opened with 'otterdog open-pr' (trusted reset CLI, fresh workspace, adopted by the flow) closed -&gt; finished DeleteBranchTask (no pull_request recorded) and the otterdog/e2e-&lt;run&gt;-\* branch gone.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
@@ -3040,7 +3014,7 @@ Details:
 | `webapp-runtime.boot` | the webapp container boots with MongoDB and Valkey/Redis (dummy App credentials suffice), GET /internal/health answers 200, the /index footer shows 'OtterDog - v&lt;version&gt;' | offline | free | P0 | covered | offline, live | `tests/offline/test_webapp_contract.py::test_webapp_boots_with_dummy_credentials`, `tests/webapp/test_boot.py::test_webapp_boot` |
 | `webapp-runtime.ready` | GET /internal/ready (#949, main after v1.8.0): MongoDB, Redis and ghproxy (TCP connect) checked within 2 s each, the result reused 5 s; 200 {status: ok, checks} when all are reachable, 503 {status: error} with {status: error, error: &lt;exception type&gt;} for the others; /internal/health stays the liveness probe | offline | free | P2 | covered | offline | `tests/offline/test_webapp_runtime.py::test_readiness_reports_each_dependency` |
 | `webapp-runtime.internal-once` | /internal/init and /internal/check run once at a time across the workers (#949): a Redis lease (internal-init, internal-check; 300 s, renewed; the init keeps it until its installation tasks completed, 1 h at most) and 429 {status: '&lt;what&gt; is already running'} with Retry-After 60 while it is held | offline | free | P2 | covered | offline | `tests/offline/test_webapp_runtime.py::test_init_and_check_run_once_at_a_time`, `tests/offline/test_webapp_runtime.py::test_database_outage` |
-| `webapp-runtime.config` | environment configuration: GITHUB_APP_ID/PRIVATE_KEY, GITHUB_WEBHOOK_SECRET/ENDPOINT, validation and sync status contexts, GITHUB_ADMIN_TEAMS / GITHUB_APPROVAL_TEAMS (regex patterns), OTTERDOG_CONFIG_OWNER/REPO/PATH/TOKEN, MONGO_URI, REDIS_URI, GHPROXY_URI, BLUEPRINT_CHECK_INTERVAL, DEPENDENCY_TRACK_URL/TOKEN, CACHE_CONTROL | webapp | free | P1 | covered | offline, live | `tests/offline/test_webapp_contract.py::test_webapp_boots_with_dummy_credentials`, `tests/webapp/test_boot.py::test_webapp_boot`, `tests/webapp/test_merge_apply.py::test_automerge_after_approval`, `tests/webapp/test_runtime.py::test_organization_teams_override_the_environment`, `tests/webapp/test_runtime.py::test_admin_teams_list_with_spaces`, `tests/webapp/test_blueprints.py::test_check_interval_and_limit`, `tests/webapp/test_policies.py::test_sbom_upload_to_dependency_track` |
+| `webapp-runtime.config` | environment configuration: GITHUB_APP_ID/PRIVATE_KEY, GITHUB_WEBHOOK_SECRET/ENDPOINT, validation and sync status contexts, GITHUB_ADMIN_TEAMS / GITHUB_APPROVAL_TEAMS (regex patterns), OTTERDOG_CONFIG_OWNER/REPO/PATH/TOKEN, MONGO_URI, REDIS_URI, GHPROXY_URI, BLUEPRINT_CHECK_INTERVAL, CACHE_CONTROL | webapp | free | P1 | covered | offline, live | `tests/offline/test_webapp_contract.py::test_webapp_boots_with_dummy_credentials`, `tests/webapp/test_boot.py::test_webapp_boot`, `tests/webapp/test_merge_apply.py::test_automerge_after_approval`, `tests/webapp/test_runtime.py::test_organization_teams_override_the_environment`, `tests/webapp/test_runtime.py::test_admin_teams_list_with_spaces`, `tests/webapp/test_blueprints.py::test_check_interval_and_limit` |
 | `webapp-runtime.init` | GET /internal/init: reload otterdog.json, global policies and blueprints from the configs repo, sync the installation list (orgs not installed are NOT_INSTALLED), refresh data of active installations | webapp | free | P0 | covered | live | `tests/webapp/test_boot.py::test_webapp_boot`, `tests/webapp/test_runtime.py::test_init_imports_existing_pull_requests`, `tests/webapp/test_policies.py::test_policy_definitions_are_loaded_and_merged`, `tests/webapp/test_blueprints.py::test_blueprint_definitions_are_loaded` |
 | `webapp-runtime.fetch-all-pull-requests` | FetchAllPullRequestsTask (on init/installation refresh) imports the config repo's existing pull requests (only those targeting 'main') | webapp | free | P2 | covered | live | `tests/webapp/test_runtime.py::test_init_imports_existing_pull_requests`, `tests/webapp/test_runtime.py::test_init_keeps_the_apply_status` |
 | `webapp-runtime.internal-unknown` | GET /internal/&lt;anything else&gt; answers 404 {}; exceptions under /internal answer 500 {} | offline | free | P2 | covered | offline | `tests/offline/test_webapp_contract.py::test_json_endpoints`, `tests/offline/test_webapp_runtime.py::test_database_outage` |
@@ -3075,11 +3049,11 @@ Details:
     - Source: `otterdog/webapp/internal/routes.py:162-236`, `otterdog/webapp/lease.py:1-69`, `otterdog/webapp/db/service.py:368-431`
     - Operations: api, state
     - Notes: O-WEB-INTERNAL-LEASE: the harness holds the Redis keys as another worker would (WebappStack.hold_lease, dummy stacks only): /internal/check and /internal/init answer 429 with Retry-After 60 and the lease stays the holder's; once it is dropped, a check answers 200 and releases its own lease. O-WEB-HOOK-ERROR: a check failing with 500 releases it too (the check after the outage answers 200). The harness waits out a 429 of /internal/init and /internal/check (WebappApi.get_once_at_a_time). Not covered: two real concurrent inits (the init needs GitHub).
-- **`webapp-runtime.config`** (covered, P1, `webapp`): environment configuration: GITHUB_APP_ID/PRIVATE_KEY, GITHUB_WEBHOOK_SECRET/ENDPOINT, validation and sync status contexts, GITHUB_ADMIN_TEAMS / GITHUB_APPROVAL_TEAMS (regex patterns), OTTERDOG_CONFIG_OWNER/REPO/PATH/TOKEN, MONGO_URI, REDIS_URI, GHPROXY_URI, BLUEPRINT_CHECK_INTERVAL, DEPENDENCY_TRACK_URL/TOKEN, CACHE_CONTROL
-    - Source: `otterdog/webapp/config.py:15-150`, `otterdog/webapp/utils.py:316-424`
+- **`webapp-runtime.config`** (covered, P1, `webapp`): environment configuration: GITHUB_APP_ID/PRIVATE_KEY, GITHUB_WEBHOOK_SECRET/ENDPOINT, validation and sync status contexts, GITHUB_ADMIN_TEAMS / GITHUB_APPROVAL_TEAMS (regex patterns), OTTERDOG_CONFIG_OWNER/REPO/PATH/TOKEN, MONGO_URI, REDIS_URI, GHPROXY_URI, BLUEPRINT_CHECK_INTERVAL, CACHE_CONTROL
+    - Source: `otterdog/webapp/config.py:15-146`, `otterdog/webapp/utils.py:316-424`
     - Operations: config
     - Known bugs: KB-012, KB-013
-    - Notes: W-RT-CONFIG-TEAMS (P1): GITHUB_ADMIN_TEAMS / GITHUB_APPROVAL_TEAMS point at a team that does not exist. The help comment names the otterdog.json org-entry teams ("approved by a member of team '&lt;approval&gt;'", `<org>/<admin>`). Once the entry drops them, it names the environment's (pattern '^x$' with the 'no team ... matches' note, `<org>/x`). Requires otterdog#715 (v1.5.0). W-RT-ADMIN-TEAMS-SPACES covers KB-013 (scoped xfail; approval patterns with spaces as the strict control). BLUEPRINT_CHECK_INTERVAL and DEPENDENCY_TRACK_URL/TOKEN are asserted by W-BP-CHECK and W-POL-SBOM. The GITHUB_WEBHOOK_ENDPOINT override is covered offline by tests/offline/test_webapp_runtime.py::test_webhook_endpoint_is_configurable.
+    - Notes: W-RT-CONFIG-TEAMS (P1): GITHUB_ADMIN_TEAMS / GITHUB_APPROVAL_TEAMS point at a team that does not exist. The help comment names the otterdog.json org-entry teams ("approved by a member of team '&lt;approval&gt;'", `<org>/<admin>`). Once the entry drops them, it names the environment's (pattern '^x$' with the 'no team ... matches' note, `<org>/x`). Requires otterdog#715 (v1.5.0). W-RT-ADMIN-TEAMS-SPACES covers KB-013 (scoped xfail; approval patterns with spaces as the strict control). BLUEPRINT_CHECK_INTERVAL is asserted by W-BP-CHECK. DEPENDENCY_TRACK_URL/TOKEN were required before #944 (v1.9.0): the compose stack still sets dummies so that older webapps boot. The GITHUB_WEBHOOK_ENDPOINT override is covered offline by tests/offline/test_webapp_runtime.py::test_webhook_endpoint_is_configurable.
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`webapp-runtime.init`** (covered, P0, `webapp`): GET /internal/init: reload otterdog.json, global policies and blueprints from the configs repo, sync the installation list (orgs not installed are NOT_INSTALLED), refresh data of active installations
     - Source: `otterdog/webapp/internal/routes.py:167-192`, `otterdog/webapp/utils.py:137-313`, `otterdog/webapp/db/service.py:71-472`
@@ -3159,7 +3133,7 @@ Details:
         - web_ui
         - an OAuth App (GITHUB_OAUTH_CLIENT_ID/SECRET) for the webapp under test
 - **`webapp-runtime.playground-validation`** (partial, P2, `webapp`): POST /playground/validate[?template=example] and /projects/&lt;project&gt;/playground/validate: the evaluated organization configuration is validated with otterdog; JSON rejections 400 (no JSON object), 413 (PLAYGROUND_VALIDATION_MAX_SIZE), 404 (unknown project), 503 (PLAYGROUND_MAX_CONCURRENT_VALIDATIONS) (#891)
-    - Source: `otterdog/webapp/home/routes.py:583-785`, `otterdog/webapp/config.py:57-70`, `otterdog/webapp/config.py:141-144`
+    - Source: `otterdog/webapp/home/routes.py:583-785`, `otterdog/webapp/config.py:55-68`, `otterdog/webapp/config.py:139-142`
     - Operations: api, validate, security
     - Notes: verified offline against the main d9dac78 image: 400 {"error": "an evaluated configuration of an organization is expected"} (text/plain, invalid JSON, a list), 413 {"error": "the configuration must not exceed 5242880 bytes"}, 404 {"error": "unknown project"}, each logged 'rejecting a validation for ... by an anonymous user'. The test skips on images without #891.
     - Suggested: `tests/webapp/test_runtime.py::test_playground_validates_the_configuration`
@@ -3183,7 +3157,7 @@ Details:
         - webapp
         - an otterdog release &gt;= 1.7.0
 - **`webapp-runtime.installation-refresh-bound`** (gap, P2, `webapp`): installation refresh tasks run behind MAX_CONCURRENT_INSTALLATION_TASKS per worker (default 10, checked at boot like the playground limits); /internal/init refreshes every installation once; HYPERCORN_WORKERS sets the workers (#843)
-    - Source: `otterdog/webapp/config.py:57-70`, `otterdog/webapp/config.py:132`, `otterdog/webapp/db/service.py:415-442`, `otterdog/webapp/internal/routes.py:167-193`, `docker/start-webapp:1-10`
+    - Source: `otterdog/webapp/config.py:55-68`, `otterdog/webapp/config.py:130`, `otterdog/webapp/db/service.py:415-442`, `otterdog/webapp/internal/routes.py:167-193`, `docker/start-webapp:1-10`
     - Operations: task, config
     - Notes: the harness passes HYPERCORN_WORKERS (E2E_HYPERCORN_WORKERS) since the image's --workers wins over hypercorn-cfg.toml; MAX_CONCURRENT_INSTALLATION_TASKS and the PLAYGROUND_\* limits are restart_webapp overrides.
     - Suggested: `tests/offline/test_webapp_runtime.py::test_positive_limits_are_checked_at_boot`
@@ -3229,7 +3203,7 @@ Details:
 Details:
 
 - **`blueprints.loading`** (partial, P2, `webapp`): blueprint definitions: id, type, name, description, config; global ones de-duplicated by type (KB-076), a global id wins over an org definition with the same id; reloaded on push and init
-    - Source: `otterdog/webapp/blueprints/__init__.py:116-170`, `otterdog/webapp/tasks/fetch_blueprints.py:39-94`, `otterdog/webapp/webhook/__init__.py:322-332`
+    - Source: `otterdog/webapp/blueprints/__init__.py:116-170`, `otterdog/webapp/tasks/fetch_blueprints.py:39-94`, `otterdog/webapp/webhook/__init__.py:321-331`
     - Operations: config, task, state
     - Known bugs: KB-015, KB-069, KB-070, KB-071, KB-072, KB-076
     - Notes: W-BP-LOAD (strict): org definitions load with a push to config repo main (push delivery -&gt; FetchBlueprintsTask -&gt; project page card: name, Reference URL .../blob/main/otterdog/blueprints/&lt;id&gt;.yml, config); a definition without 'type' is logged ('failed reading blueprint from path ...') and skipped; /internal/init loads a global definition; the global definition beats a later org definition with the same id ('duplicate blueprint with id ... skipping'); removing an org file unloads it. Known bugs: KB-015 (W-BP-GLOBAL-PUSH), KB-069 (W-BP-LOAD-YAML), KB-070 (W-BP-UPDATE), KB-071 (W-BP-RECHECK-LOST), KB-072 (W-BP-TYPE-CHANGE), KB-076 (two global definitions of one type, untested).
@@ -3291,37 +3265,31 @@ Details:
 
 ## Policies
 
-`policies`: 3 features, 3 covered, 0 partial, 0 gaps (weighted 100%).
+`policies`: 2 features, 2 covered, 0 partial, 0 gaps (weighted 100%).
 
 | Id | Feature | Tier | Plan | Prio | Status | Verified | Covered by |
 |---|---|---|---|---|---|---|---|
 | `policies.loading` | policy definitions (type, name, description, config) from the configs repo (policies/\*.yml) and the config repo (otterdog/policies/\*.yml, merged over the global one) | webapp | free | P2 | covered | live | `tests/webapp/test_policies.py::test_policy_definitions_are_loaded_and_merged`, `tests/webapp/test_policies.py::test_malformed_policy_does_not_block_the_others` |
 | `policies.macos-large-runners` | macos_large_runners: queued jobs on 'macos\*large' runners are cancelled unless allowed; counters total_workflow_jobs, permitted/cancelled_on_restricted_runners | webapp | free | P2 | covered | **unverified** | `tests/webapp/test_policies.py::test_macos_large_runner_jobs_are_cancelled_unless_allowed` |
-| `policies.dependency-track-upload` | dependency_track_upload: a successful workflow run referencing workflow_filter uploads the SBOM artifact (bom.json + metadata.json) to DEPENDENCY_TRACK_URL /api/v1/bom | webapp | free | P2 | covered | live | `tests/webapp/test_policies.py::test_sbom_upload_to_dependency_track` |
 
 Details:
 
 - **`policies.loading`** (covered, P2, `webapp`): policy definitions (type, name, description, config) from the configs repo (policies/\*.yml) and the config repo (otterdog/policies/\*.yml, merged over the global one)
-    - Source: `otterdog/webapp/policies/__init__.py:21-118`, `otterdog/webapp/tasks/fetch_policies.py:39-87`, `otterdog/webapp/webhook/__init__.py:310-320`
+    - Source: `otterdog/webapp/policies/__init__.py:21-112`, `otterdog/webapp/tasks/fetch_policies.py:39-87`, `otterdog/webapp/webhook/__init__.py:309-319`
     - Operations: config, task, state
     - Known bugs: KB-069
-    - Notes: W-POL-LOAD: global macos_large_runners and dependency_track_upload policies load on /internal/init (project page cards: name or 'Overview', Reference URL, config parsed from PrettyFormatter). Org policies pushed to config repo main merge over them: path and name from the org file, the global description kept when the org sets none, allowed and workflow_filter from the org, artifact_name always from the global one (Policy.merge). Removing the org macos file restores the global values. KB-069 (W-POL-LOAD-MALFORMED): a file without 'type' fails FetchPoliciesTask (non-strict xfail, scoped). #944 (open) removes the dependency_track_upload type: on a webapp built without it W-POL-LOAD asserts that its files never show up and the macos policy still loads and merges.
+    - Notes: W-POL-LOAD: global macos_large_runners policies load on /internal/init (project page cards: name or 'Overview', Reference URL, config parsed from PrettyFormatter). Org policies pushed to config repo main merge over them: path and name from the org file, the global description kept when the org sets none, allowed from the org (Policy.merge). Removing the org macos file restores the global values. KB-069 (W-POL-LOAD-MALFORMED): a file without 'type' fails FetchPoliciesTask (non-strict xfail, scoped). #944 (ee60e69, v1.9.0) removed the dependency_track_upload type: W-POL-LOAD writes a global and an org file of that type (tests/webapp/data/policies/removed-dependency-track-upload.yml, the leftovers a configs repository may still hold) and asserts that they never show up and that the macos policy still loads and merges (older webapps: macos only).
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 - **`policies.macos-large-runners`** (covered, P2, `webapp`): macos_large_runners: queued jobs on 'macos\*large' runners are cancelled unless allowed; counters total_workflow_jobs, permitted/cancelled_on_restricted_runners
-    - Source: `otterdog/webapp/policies/macos_large_runners.py:21-79`, `otterdog/webapp/webhook/__init__.py:351-385`
+    - Source: `otterdog/webapp/policies/macos_large_runners.py:21-79`, `otterdog/webapp/webhook/__init__.py:350-384`
     - Operations: event, task, state
     - Notes: W-POL-MACOS: allowed false -&gt; the workflow_job queued delivery is forwarded, the App cancels the run (conclusion cancelled), cancelled_on_restricted_runners +1, total_workflow_jobs +1, permitted unchanged (/admin/policies). allowed true -&gt; permitted_on_restricted_runners +1, cancelled unchanged, the run is still queued, and the harness cancels it. Skips where the org has larger runners (billing guard).
-- **`policies.dependency-track-upload`** (covered, P2, `webapp`): dependency_track_upload: a successful workflow run referencing workflow_filter uploads the SBOM artifact (bom.json + metadata.json) to DEPENDENCY_TRACK_URL /api/v1/bom
-    - Source: `otterdog/webapp/policies/dependency_track_upload.py:23-81`, `otterdog/webapp/tasks/policies/upload_sbom.py:1-119`, `otterdog/webapp/webhook/__init__.py:388-420`
-    - Operations: event, task
-    - Notes: W-POL-SBOM (dtrack_mock): a successful run of the caller of the reusable store workflow -&gt; workflow_run completed -&gt; UploadSBOMTask finished -&gt; PUT /api/v1/bom with X-Api-Key e2e-dummy\*, application/json, {projectName, projectVersion 1.0.0, parentUUID default, autoCreate true, bom == the CycloneDX document}. A non-matching workflow_filter -&gt; no UploadSBOMTask and no upload. The mock answering 500 -&gt; UploadSBOMTask failed ('failed to upload SBOM'). #944 (open) removes the policy, UploadSBOMTask and the workflow_run hook: W-POL-SBOM is skipped on a webapp built without them; offline, O-WEB-SIG then expects every workflow_run delivery logged as 'workflow_run (&lt;delivery id&gt;)'.
-    - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
 
 <a id="regressions"></a>
 
 ## CHANGELOG fixes (regression guards)
 
-`regressions`: 48 features, 34 covered, 6 partial, 8 gaps (weighted 77%).
+`regressions`: 49 features, 35 covered, 6 partial, 8 gaps (weighted 78%).
 
 | Id | Feature | Tier | Plan | Prio | Status | Verified | Covered by |
 |---|---|---|---|---|---|---|---|
@@ -3373,6 +3341,7 @@ Details:
 | `regression.907-custom-property-editable-default` | #907 (c7a5818, in v1.8.0): the standard template defaults values_editable_by of newCustomProperty to 'org_actors' (null before), the value GitHub reports when none was specified | offline | free | P2 | **gap** | - | - |
 | `regression.914-codespaces-secrets-unavailable` | #914 (65175c3, in v1.8.0): a 404 of the organization or repository Codespaces secrets endpoints (Codespaces not available, e.g. Free organizations) skips these secrets with one warning per organization and scope instead of failing every operation; a configuration declaring such secrets fails with '... declares &lt;scope&gt; secrets which cannot be managed' | cli | free | P1 | **partial** | live | `tests/cli/test_baseline.py::test_baseline_in_sync_after_reset` |
 | `regression.924-team-permissions-not-patched` | #924 (e6ab19e, in v1.8.0): team_permissions is no longer sent with the repository settings (PATCH /repos/{owner}/{repo}, POST /orgs/{org}/repos): a team-permission change goes through the teams API only and also applies to an archived repository, where GitHub refused the PATCH (403) before the teams API was called | cli | free | P1 | covered | live | `regression.archived-repo-team-permissions` |
+| `regression.972-code-security-attach-several` | #972 (f342018, in v1.9.0): one apply attaching a code security configuration to several repositories waits for each attachment (a 204 is 'not attached yet') and sends an attachment refused with 409 'Another enablement event is in progress' again, instead of failing on every repository and attaching about half of them | cli | free | P1 | covered | **unverified** | `regression.code-security-attach-several-repositories` |
 
 Details:
 
@@ -3383,7 +3352,7 @@ Details:
     - Verified on `enterprise` with `main-fa01483`: run `tp28q9d7` (2026-11-25)
     - Verified on `enterprise` with `v1.8.0`: run `tp20305a` (2026-11-25)
 - **`regression.791-code-scanning-new-repos`** (covered, P1, `cli`): #791 (b5f7bb1): code scanning of new repositories is only disabled when it is configured (private repositories without Code Security)
-    - Source: `otterdog/providers/github/rest/repo_client.py:629-651`
+    - Source: `otterdog/providers/github/rest/repo_client.py:640-662`
     - Operations: add, converge
     - Notes: fixed_in 1.7.0, released in v1.7.0: regression.private-repo-template-defaults runs on release:latest (v1.7.1) and later, older SUTs skip it.
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
@@ -3434,7 +3403,7 @@ Details:
     - Verified on `enterprise` with `main-fa01483`: run `tp28q9d7` (2026-11-25)
     - Verified on `enterprise` with `v1.8.0`: run `tp20305a` (2026-11-25)
 - **`regression.731-private-repo-rulesets`** (covered, P1, `cli`): #731 (v1.5.0): rulesets of private repositories on plans without them (403/404) are tolerated
-    - Source: `CHANGELOG.md:267`, `otterdog/providers/github/rest/repo_client.py:451-472`
+    - Source: `CHANGELOG.md:267`, `otterdog/providers/github/rest/repo_client.py:462-483`
     - Operations: plan, converge
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `enterprise` with `main-fa01483`: run `tp28q9d7` (2026-11-25)
@@ -3507,7 +3476,7 @@ Details:
     - Verified on `automation` with `main-fa01483`: run `tp2fgp07` (2026-11-25)
     - Verified on `automation` with `v1.8.0`: run `tp24ye15` (2026-11-25)
 - **`regression.635-fork-pr-private`** (covered, P1, `cli`): #635 (v1.3.1): fork PR approval calls are skipped for private repositories (GitHub 422)
-    - Source: `CHANGELOG.md:332`, `otterdog/providers/github/rest/repo_client.py:1442-1466`
+    - Source: `CHANGELOG.md:332`, `otterdog/providers/github/rest/repo_client.py:1453-1477`
     - Operations: add, converge
     - Notes: Released in v1.3.1: cli.repo.visibility and cli.org.member-privileges plan, apply and converge private repositories (created public, then made private: #791) on release:latest, so the fork PR approval reads and patches of private repositories run there; regression.private-repo-template-defaults (fixed_in 1.7.0) also creates one directly.
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
@@ -3533,12 +3502,12 @@ Details:
     - Verified on `enterprise` with `main-fa01483`: run `tp28q9d7` (2026-11-25)
     - Verified on `enterprise` with `v1.8.0`: run `tp20305a` (2026-11-25)
 - **`regression.472-rename-and-modify`** (covered, P1, `cli`): #472 (v1.1.1): renaming a repository and modifying it in one apply
-    - Source: `CHANGELOG.md:377`, `otterdog/providers/github/rest/repo_client.py:169-172`
+    - Source: `CHANGELOG.md:377`, `otterdog/providers/github/rest/repo_client.py:174-177`
     - Operations: rename, modify
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
 - **`regression.450-pages-required-fields`** (covered, P2, `cli`): #450 (v1.1.0): GitHub Pages updates send the required fields together
-    - Source: `CHANGELOG.md:397`, `otterdog/providers/github/rest/repo_client.py:666-735`
+    - Source: `CHANGELOG.md:397`, `otterdog/providers/github/rest/repo_client.py:677-746`
     - Operations: modify
     - Notes: source-path step: only gh_pages_source_path changes (1 change); apply ok and oracle source {branch main, path /docs}.
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
@@ -3549,7 +3518,7 @@ Details:
     - Known bugs: KB-050
     - Notes: scenarios/offline/cli/lplan-escaping.yaml: additions, changes and show print markup literally; validation messages do not
 - **`regression.458-411-435-code-scanning-live`** (covered, P2, `cli`): #411, #435, #458: 'actions' is a valid code scanning language, invalid CodeQL languages from the API are filtered, live code scanning settings compare with the expected default setup
-    - Source: `CHANGELOG.md:424`, `CHANGELOG.md:403`, `CHANGELOG.md:399`, `otterdog/providers/github/rest/repo_client.py:771-793`
+    - Source: `CHANGELOG.md:424`, `CHANGELOG.md:403`, `CHANGELOG.md:399`, `otterdog/providers/github/rest/repo_client.py:782-804`
     - Operations: converge, validate
     - Notes: languages ['actions','python'] validate (no 'not detected' message), apply, and converge.
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
@@ -3608,7 +3577,7 @@ Details:
         - target
         - harness: a fault-injecting proxy between the CLI and api.github.com (otterdog's base URL is fixed: it needs an HTTPS interception the CLI trusts)
 - **`regression.962-immutable-releases-rate-limit`** (gap, P2, `cli`): #962 (c853f83, after v1.8.0): a rate-limited 403 while reading the immutable release settings of an organization or a repository fails the read instead of leaving the settings unset (plan and apply skipped them silently)
-    - Source: `otterdog/providers/github/rest/org_client.py:139-160`, `otterdog/providers/github/rest/repo_client.py:875-895`, `otterdog/providers/github/rest/requester.py:78-83`
+    - Source: `otterdog/providers/github/rest/org_client.py:146-167`, `otterdog/providers/github/rest/repo_client.py:886-906`, `otterdog/providers/github/rest/requester.py:78-83`
     - Operations: error, plan
     - Notes: unit-tested upstream. A real rate limit cannot be provoked on purpose without exhausting the token's quota for the other sessions of the instance; the 403 without a rate limit (feature unavailable) is unchanged and stays the warning 'immutable release settings ... not available' covered by cli.org.immutable-releases and cli.repo.immutable-releases.
     - Suggested: `cli.org.immutable-releases-rate-limited`
@@ -3679,7 +3648,7 @@ Details:
         - available: webapp_otterdog_json fixture (otterdog.json organization overrides, then /internal/init)
         - an otterdog release &gt;= 1.8.0
 - **`regression.904-merge-base-from-branch-activity`** (partial, P1, `webapp`): #904 (e4515eb, in v1.8.0): the base of a squash- or rebase-merged pull request is the head of its base branch before the merge, read from the branch's pr_merge activity (looked up again for about 31 s), not from the commits GitHub associates with the pull request some time after the merge; a merge not recorded as a pr_merge activity (merge queue) fails the apply
-    - Source: `otterdog/webapp/utils.py:427-470`, `otterdog/webapp/tasks/apply_changes.py:165-171`, `otterdog/providers/github/rest/repo_client.py:72-93`
+    - Source: `otterdog/webapp/utils.py:427-470`, `otterdog/webapp/tasks/apply_changes.py:165-171`, `otterdog/providers/github/rest/repo_client.py:77-98`
     - Operations: task, add, error
     - Notes: W-REBASE-MULTI rebase-merges a two-commit PR right after its validation and asserts that both run repositories exist and are named by the apply comment (strict on release:latest, which includes #773); with #904 the base comes from GET /repos/{org}/{repo}/activity?ref=refs/heads/main&activity_type=pr_merge (Contents: read of the App). Upstream: before #904 the walk stopped at the parent of the merge commit while GitHub had not associated the rebased commits yet, and only the last commit was applied. W-MERGE-APPLY squash-merges through the same activity read (same outcome as before); the merge-commit case (first parent, unchanged) is W-MERGE-COMMIT-APPLY. Not exercised: the lookups again while GitHub has not recorded the merge, and the failure of a merge that is no pr_merge activity. Unit-tested upstream (tests/webapp/test_find_base_commit_sha.py).
     - Verified on `webapp` with `main-fa01483`: run `tp2fya79` (2026-11-25)
@@ -3712,7 +3681,7 @@ Details:
         - available: LiveConfig.write(suffix='-BASE') and the local-apply calls of tests/cli/test_commands_local_apply.py
         - an otterdog release &gt;= 1.8.0
 - **`regression.906-installation-before-config`** (partial, P1, `webapp`): #906 (b79c7b9, in v1.8.0): a push to the default branch of the otterdog config repository is handled first, also when delivered through an App installation (otterdog.json, global policies and blueprints, then the installations are reloaded: KB-015); the App installed for an org not known yet reloads otterdog.json and creates, installs and fetches that org's installation when it is defined there, else logs a warning
-    - Source: `otterdog/webapp/webhook/__init__.py:260-275`, `otterdog/webapp/db/service.py:199-218`, `otterdog/webapp/db/service.py:318-365`
+    - Source: `otterdog/webapp/webhook/__init__.py:259-274`, `otterdog/webapp/db/service.py:199-218`, `otterdog/webapp/db/service.py:318-365`
     - Operations: event, task, state
     - Known bugs: KB-015
     - Notes: W-BP-GLOBAL-PUSH (KB-015, fixed_in 1.8.0: strict on release:latest) commits a global blueprint definition to the configs repository, waits for the relayed App push and asserts the card of the definition on the project page within 180 s, without /internal/init; before #906 that push returned in the installation branch and reloaded nothing. The otterdog.json side of the same reload is not asserted: the harness calls /internal/init after every otterdog.json write. W-INSTALLATION-EVENTS sends 'created' for the org whose record exists (installed with the real id, FetchConfigTask and FetchAllPullRequestsTask finished): add_app_installation as restructured by #906, outcome unchanged. The fix for an org without a record is not exercised. docs/known-issues.md (KB-015) says W-BP-GLOBAL-PUSH has not run live against the fix yet.
@@ -3769,6 +3738,11 @@ Details:
     - Notes: fixed_in 1.8.0, released in v1.8.0: regression.archived-repo-team-permissions runs on release:latest (v1.8.0) and later, older SUTs skip it. apply.api of each step: a permission-only change of a regular repository sends PUT /orgs/{org}/teams/{name}/repos/{owner}/{repo} and no PATCH /repos/{owner}/{repo}; archiving sends the PATCH and no teams request; on the archived repository a changed and an added team send PUT, a removed team DELETE, never the PATCH, the output has no 'Repository was archived so is read-only' and the oracle shows the new permissions; every step converges. The body of POST /orgs/{org}/repos (without team_permissions since #924) is not asserted: GitHub ignores the field there.
     - Verified on `free` with `main-fa01483`: run `tp28qbd9` (2026-11-25)
     - Verified on `free` with `v1.8.0`: run `tp202z74` (2026-11-25)
+- **`regression.972-code-security-attach-several`** (covered, P1, `cli`): #972 (f342018, in v1.9.0): one apply attaching a code security configuration to several repositories waits for each attachment (a 204 is 'not attached yet') and sends an attachment refused with 409 'Another enablement event is in progress' again, instead of failing on every repository and attaching about half of them
+    - Source: `otterdog/providers/github/rest/org_client.py:514-543`, `otterdog/providers/github/rest/repo_client.py:362-393`
+    - Operations: add, modify, remove, converge
+    - Known bugs: KB-091
+    - Notes: fixed_in 1.9.0, released in v1.9.0: regression.code-security-attach-several-repositories runs on release:latest (v1.9.0) and later, older SUTs skip it. Three existing repositories get the configuration in one apply (POST .../configurations/{id}/attach, no POST /orgs/{org}/repos), two new repositories are created with it in one apply, the configuration changes while the five are attached (PATCH, no attach), then it is deleted with -d (DELETE, the repositories kept); every apply is free of 'failed retrieving the code security configuration', 'failed to attach code security configuration' and 'Another enablement event is in progress', the oracle shows each attachment and every step converges. The number of attach requests (one per repository, more on a 409) is not asserted. The battery had seen the first cause only (KB-091, a single new repository per apply, 2026-11-18).
 
 <a id="pending"></a>
 

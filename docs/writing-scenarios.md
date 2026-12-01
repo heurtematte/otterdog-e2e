@@ -1117,7 +1117,7 @@ their identity like `identities(...)`), `capabilities`, `sut`, `reset_sut`, `bas
 `fresh_workspace`, `webapp_case` (isolation of one webapp test: main reset to the baseline and the webapp quiet
 before; PRs closed, branches deleted, main restored and run objects removed after), `webapp_env` (recreate the webapp
 with environment overrides, restored after), `webapp_otterdog_json` (publish otterdog.json with org-entry overrides,
-restored after), `dtrack_mock` (the Dependency-Track mock, emptied before and after), `blueprints` (a
+restored after), `blueprints` (a
 `blueprints.BlueprintHelper` cleaned up after the test), `sut_pair` (differential only). The offline tier adds
 `offline_context`, `template_src`, `sut_history`, `offline_cli`, `vendored_cli` and `offline_engine`
 (`tests/offline/conftest.py`), the web-UI tier `web_sut`, `web_reader` and `web_tier` (`tests/web_ui/conftest.py`).

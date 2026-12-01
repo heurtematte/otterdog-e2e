@@ -24,7 +24,7 @@ variables: {plan: free}
 references:
   - pr: 947
     note: >-
-      "feat: manage the actions policies of organizations and repositories" (head c67a7f0, squash 639eaea, unreleased:
+      "feat: manage the actions policies of organizations and repositories" (head c67a7f0, squash 639eaea, released in
       1.9.0) adds the models, their validation, schemas and template constructors: head validates and shows every step
       as asserted; base has no newOrgActionsPolicy/newRepoActionsPolicy, so every step fails to evaluate the jsonnet
       (validate, show and the extra commands error out).

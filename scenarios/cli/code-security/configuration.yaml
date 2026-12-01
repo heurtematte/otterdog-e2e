@@ -63,8 +63,9 @@ steps:
 
   - name: attach-new-repository
     # GET /repos/{owner}/{repo}/code-security-configuration answers without a body while the attachment is pending,
-    # and otterdog's wait fails on the first answer that is not a 200 (KB-091): the repository is created and
-    # attached, but its settings are not applied in this apply (the next step's apply applies them)
+    # and otterdog's wait failed on the first answer that is not a 200 (KB-091, fixed by #972 in 1.9.0: strict from
+    # 1.9.0): the repository is created and attached, but its settings are not applied in this apply (the next step's
+    # apply applies them). Several repositories in one apply: regression.code-security-attach-several-repositories
     known_bug: {id: KB-091, phases: [apply]}
     fragments:
       extra: *config

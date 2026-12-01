@@ -1422,7 +1422,7 @@ def test_workspace_literals_of_host_and_container_sides(tmp_path: Path) -> None:
     ]
 
 
-# --- webapp tier extras: app_id, the dtrack mock, the blueprint helper ------------------------------------------------
+# --- webapp tier extras: app_id, the blueprint helper ---------------------------------------------------------------
 def test_scenario_variables_carry_the_app_id(tmp_path: Path, live: LiveFakes) -> None:
     """app_id: the e2e App id (app-bound status checks, Integration bypass actors), "" without an App or offline."""
     context = new_context(tmp_path, target="free")
@@ -1447,59 +1447,6 @@ def test_broken_app_credentials_do_not_break_scenario_variables(
 
     monkeypatch.setattr("otterdog_acceptance.settings.resolve_app_credentials", broken)
     assert context.scenario_variables()["app_id"] == ""
-
-
-def test_webapp_deployment_starts_the_dtrack_mock_when_requested(
-    webapp_context: tuple[E2EContext, list[str]], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """extras["dtrack_mock"] (set by the plugin for items using the dtrack_mock fixture) reaches WebappSettings."""
-    context, _events = webapp_context
-    seen: list[Any] = []
-    monkeypatch.setattr("otterdog_acceptance.webapp.stack.WebappStack", lambda settings, **kw: seen.append(settings))
-    context.webapp_deployment()
-    context.extras["dtrack_mock"] = True
-    context.webapp_deployment()
-    assert [settings.dtrack_mock for settings in seen] == [False, True]
-
-
-class DtrackStack:
-    """Compose stack stand-in for E2EContext.dtrack_mock."""
-
-    def __init__(self, enabled: bool, error: Exception | None = None) -> None:
-        """Mock enabled or not; enable_dtrack_mock may fail."""
-        self.dtrack_enabled = enabled
-        self.error = error
-        self.calls: list[str] = []
-
-    def down(self) -> None:
-        """A compose stack can be stopped."""
-
-    def dtrack(self) -> str:
-        """The client."""
-        self.calls.append("dtrack")
-        return "client"
-
-    def enable_dtrack_mock(self) -> str:
-        """Start the mock (or fail)."""
-        self.calls.append("enable")
-        if self.error is not None:
-            raise self.error
-        return "client"
-
-
-def test_dtrack_mock_of_the_deployment(tmp_path: Path) -> None:
-    """The running mock's client, the mock started on a stack without it, refusals for external webapps and stack
-    errors."""
-    from otterdog_acceptance.webapp.stack import WebappStackError
-
-    context = new_context(tmp_path)
-    running, started = DtrackStack(True), DtrackStack(False)
-    assert context.dtrack_mock(running) == "client" and running.calls == ["dtrack"]  # type: ignore[arg-type]
-    assert context.dtrack_mock(started) == "client" and started.calls == ["enable"]  # type: ignore[arg-type]
-    with pytest.raises(ContextError, match="compose webapp stack"):
-        context.dtrack_mock(SimpleNamespace(base_url="http://127.0.0.1:5000"))  # type: ignore[arg-type]
-    with pytest.raises(ContextError, match="unavailable: WebappStackError: pull denied"):
-        context.dtrack_mock(DtrackStack(False, WebappStackError("pull denied")))  # type: ignore[arg-type]
 
 
 def test_blueprint_helper_wiring(tmp_path: Path, live: LiveFakes) -> None:

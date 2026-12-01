@@ -9,7 +9,7 @@ Status values:
   live test organization (target, App, docker) and has not run against one yet;
 - **harness**: covered by a harness feature rather than by a scenario (the code exists in `src/otterdog_acceptance`);
 - **planned**: backlog, not written yet;
-- **future**: needs infrastructure that is out of scope for v1 (ghproxy, Dependency-Track mock, tunnels,
+- **future**: needs infrastructure that is out of scope for v1 (ghproxy, tunnels,
   Helm/Kubernetes, MongoDB inspection, GHES/EMU).
 
 Priorities: P0 must run in the `pr-fast` lane, P1 in `nightly-full`, P2 when time allows. The "Sources" column lists
@@ -459,7 +459,6 @@ yet. Known-bug items assert the correct behaviour and run as non-strict expected
 | `W-POL-LOAD` | Global policies load on /internal/init; org policies pushed to config repo main merge over them (path, name, allowed and workflow_filter from the org... | P2 | implemented | `tests/webapp/test_policies.py` (1 test) | `webapp-runtime.init`, `policies.loading` |
 | `W-POL-LOAD-MALFORMED` | A policy file without ``type`` is skipped and the valid org policy next to it loads (the malformed file is committed first, so no fetch can load the valid... | P2 | implemented | `tests/webapp/test_policies.py` (1 test; xfail KB-069) | `policies.loading` |
 | `W-POL-MACOS` | allowed false: the queued job is cancelled by the App (run cancelled, cancelled counter +1); allowed true: the job is only counted (permitted counter +1... | P2 | implemented | `tests/webapp/test_policies.py` (1 test) | `webapp-events.workflow-events`, `webapp-runtime.pages-admin`, `policies.macos-large-runners` |
-| `W-POL-SBOM` | A matching successful run uploads {projectName, projectVersion, parentUUID, autoCreate, bom} with the API key; a non-matching workflow_filter uploads... | P2 | implemented | `tests/webapp/test_policies.py` (1 test) | `webapp-events.workflow-events`, `webapp-runtime.config`, `policies.dependency-track-upload` |
 | `W-PR-CLOSED` | A PR closed without merge leaves /api (status closed) without ApplyChangesTask or apply comment; a PR merged into another branch than the default one is... | P0 | implemented | `tests/webapp/test_merge_apply.py` (1 test) | `webapp-events.pr-closed`, `webapp-pr.apply-guards` |
 | `W-PR-DRAFT` | Draft: record only (draft true), no comment, no status | P1 | implemented | `tests/webapp/test_pr_validation.py` (1 test) | `webapp-events.pr-draft`, `webapp-commands.team-info` |
 | `W-PR-EVAL-ERROR` | A team_permissions value outside the schema raises while the configuration loads (KB-032): the validate comment shows the friendly evaluation error (no... | P1 | implemented | `tests/webapp/test_pr_validation.py` (1 test) | `webapp-pr.validation-failure` |
@@ -604,7 +603,7 @@ the entry is still open); the others are still planned or future.
 | W-RACE-MERGE | `/otterdog merge` while a new commit is revalidated, or before the sync check finished | P2 | planned | NEG-RACE-01, CS792-04 |
 | W-MULTI-WORKER | production-like multi-worker parity | P2 | planned | APP-MW-01 |
 | W-CHECK-MERGE-FEATURE | the rest of the feature branch: outdated-branch note, `/otterdog update-branch`, stale team refresh, PRs unknown to the database (`/otterdog check-merge` itself: W-CMD-CHECK-MERGE) | P1 | implemented in part: `W-CMD-UPDATE-BRANCH` (outdated-branch note, `/otterdog update-branch`), `W-CMD-CHECK-MERGE-REFRESH` (stale team refresh); PRs unknown to the database planned | CM-01, CM-02, CM-03, CM-04, CM-05, CM-06, CM-07, OPR-CHECKMERGE-01, OPR-UPDATEBRANCH-01, OPR-REFRESH-01, OPR-LATEVALID-01 |
-| W-POLICY-DTRACK | `dependency_track_upload` policy uploads an SBOM | P2 | implemented: `W-POL-SBOM` (the Dependency-Track mock, compose profile `dtrack`) | APP-POL-02, CFG-17, DEP-DT-01 |
+| W-POLICY-DTRACK | `dependency_track_upload` policy uploads an SBOM | P2 | removed: otterdog v1.9.0 (#944) dropped the policy; `W-POL-SBOM` tested it with a Dependency-Track mock until then, `W-POL-LOAD` checks that a leftover file of the type is ignored | APP-POL-02, CFG-17, DEP-DT-01 |
 | W-GHPROXY | ghproxy coherence and production-like boot with the ghproxy profile | P2 | future | PRV-GHP-01, DEP-BOOT-02 |
 | W-TUNNEL-EXPOSURE | `/internal` endpoints unreachable through a public tunnel | P1 | future | DEP-SEC-01 |
 | W-HELM | Helm chart lane on kind with the SUT image | P2 | future | DEP-HELM-01 |

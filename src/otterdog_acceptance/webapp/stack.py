@@ -14,9 +14,7 @@ Fail-fast and configuration cases (coverage webapp-runtime.*, receiver.hook-exce
 them, call init() and wait_ready() afterwards); ``restart_webapp(env)`` recreates the webapp container with environment
 overrides (WEBAPP_ENV_OVERRIDES only, e.g. ``GITHUB_ADMIN_TEAMS`` with spaces, approval team patterns, another
 ``GITHUB_WEBHOOK_ENDPOINT``), whose values reach compose as variables of its process environment through a generated
-compose.override.yaml, never written to a file. The ``dtrack`` profile runs the Dependency-Track mock
-(resources/dtrack_mock.py, ``DtrackMock`` client) and points DEPENDENCY_TRACK_URL at it: at ``up()`` with
-``WebappSettings.dtrack_mock``, or later with ``enable_dtrack_mock()`` (recreates the webapp).
+compose.override.yaml, never written to a file.
 """
 
 from __future__ import annotations
@@ -28,15 +26,12 @@ import os
 import re
 import secrets
 import shutil
-import time
-import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from importlib.resources import files
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Self
 
 import jinja2
 import requests
@@ -68,10 +63,6 @@ __all__ = [
     "COMPOSE_REQUIRED_VARIABLES",
     "COMPOSE_RESOURCE",
     "COMPOSE_VARIABLES",
-    "DTRACK_INTERNAL_URL",
-    "DTRACK_MOCK_RESOURCE",
-    "DTRACK_PROFILE",
-    "DTRACK_SERVICE",
     "DUMMY_CONFIG_TOKEN",
     "DUMMY_OVERRIDES",
     "HYPERCORN_RESOURCE",
@@ -80,7 +71,6 @@ __all__ = [
     "VERSION_RE",
     "WEBAPP_ENV_OVERRIDES",
     "WEBHOOK_PATH",
-    "DtrackMock",
     "ExternalWebapp",
     "WebappNotReadyError",
     "WebappSettings",
@@ -118,9 +108,6 @@ COMPOSE_OPTIONAL_VARIABLES = (
     "E2E_SYNC_CONTEXT",
     "E2E_ADMIN_TEAMS",
     "E2E_APPROVAL_TEAMS",
-    "E2E_DEPENDENCY_TRACK_URL",
-    "E2E_DTRACK_MOCK_IMAGE",
-    "E2E_DTRACK_MOCK_STATUS",
     "E2E_HYPERCORN_WORKERS",
 )
 COMPOSE_VARIABLES = COMPOSE_REQUIRED_VARIABLES + COMPOSE_OPTIONAL_VARIABLES
@@ -135,19 +122,11 @@ SERVICE_TIMEOUT = 300.0
 STOP_SETTLE_TIMEOUT = 30.0  # stop_service: until compose ps no longer lists the stopped service as running
 STOP_SETTLE_INTERVAL = 0.5
 LOG_TAIL = 150
-SERVICES = ("webapp", "mongodb", "redis", "dtrack-mock")  # services of compose.e2e.yaml
+SERVICES = ("webapp", "mongodb", "redis")  # services of compose.e2e.yaml
 # Redis keys of the leases that make /internal/init and /internal/check run once at a time across the workers (since
 # otterdog#949, otterdog/webapp/internal/routes.py _INIT_LEASE_KEY / _CHECK_LEASE_KEY); the value is the holder's token
 LEASE_KEYS = ("internal-init", "internal-check")
 LEASE_HOLDER = "e2e-other-worker"
-# Dependency-Track mock (compose profile, resources/dtrack_mock.py)
-DTRACK_PROFILE = "dtrack"
-DTRACK_SERVICE = "dtrack-mock"
-DTRACK_MOCK_RESOURCE = "dtrack_mock.py"
-DTRACK_MOCK_IMAGE = "python:3.12-alpine"
-DTRACK_CONTAINER_PORT = 8080
-DTRACK_INTERNAL_URL = f"http://{DTRACK_SERVICE}:{DTRACK_CONTAINER_PORT}"  # what the webapp container reaches
-NO_DTRACK_URL = "http://127.0.0.1:9"  # compose default: nothing listens there
 OVERRIDE_FILE = "compose.override.yaml"
 OVERRIDE_VARIABLE_PREFIX = "E2E_ENV_"  # compose variable carrying the value of an environment override
 # webapp settings restart_webapp may override (otterdog/webapp/config.py); secrets, App, MongoDB, Redis, the config
@@ -161,8 +140,6 @@ WEBAPP_ENV_OVERRIDES = frozenset(
         "GITHUB_WEBHOOK_SYNC_CONTEXT",
         "BLUEPRINT_CHECK_INTERVAL",
         "PULL_REQUEST_STATISTICS_CACHE_TTL",
-        "DEPENDENCY_TRACK_URL",
-        "DEPENDENCY_TRACK_TOKEN",
         "PROJECTS_BASE_URL",
         "DEBUG",
         "CACHE_CONTROL",
@@ -177,7 +154,7 @@ WEBAPP_ENV_OVERRIDES = frozenset(
         "DOCUMENTATION_URL",
     }
 )
-DUMMY_OVERRIDES = frozenset({"DEPENDENCY_TRACK_TOKEN", "GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"})
+DUMMY_OVERRIDES = frozenset({"GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"})
 _ENDPOINT_RE = re.compile(r"^/[A-Za-z0-9/_.~-]*$")
 _DUMMY_VALUE_RE = re.compile(r"^e2e-dummy[A-Za-z0-9_.-]*$")
 _TEAM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -206,8 +183,6 @@ class WebappSettings:
     approval_team: str
     workers: int = 1
     port: int = 5000
-    dtrack_mock: bool = False  # start the compose profile ``dtrack`` (Dependency-Track mock) with the stack
-    dtrack_status: int = 200  # initial answer of the mock to BOM uploads (DtrackMock.set_response changes it)
 
 
 def generate_dummy_app_credentials() -> AppCredentials:
@@ -225,9 +200,7 @@ def generate_dummy_app_credentials() -> AppCredentials:
     return creds
 
 
-def dummy_webapp_settings(
-    org: str = "e2e-offline", *, workers: int = 1, port: int = 5000, dtrack_mock: bool = False
-) -> WebappSettings:
+def dummy_webapp_settings(org: str = "e2e-offline", *, workers: int = 1, port: int = 5000) -> WebappSettings:
     """WebappSettings of an offline stack: dummy App credentials and config token, e2e contexts and teams."""
     return WebappSettings(
         org=org,
@@ -240,7 +213,6 @@ def dummy_webapp_settings(
         approval_team="project-leads",
         workers=workers,
         port=port,
-        dtrack_mock=dtrack_mock,
     )
 
 
@@ -260,31 +232,15 @@ def _check_settings(settings: WebappSettings, verified: VerifiedOrg | None, imag
         raise ValueError("webapp image is required")
     if settings.workers < 1 or not 0 < settings.port < 65536:
         raise ValueError(f"invalid webapp workers/port: {settings.workers}/{settings.port}")
-    if not 100 <= settings.dtrack_status <= 599:
-        raise ValueError(f"dtrack_status {settings.dtrack_status} is not an HTTP status")
     for name, team in (("admin_team", settings.admin_team), ("approval_team", settings.approval_team)):
         if not _TEAM_RE.match(team):  # GITHUB_ADMIN_TEAMS entries are not stripped; ',' separates entries
             raise ValueError(f"{name} {team!r} must be a single team slug")
 
 
-def _check_dtrack_url(value: str) -> None:
-    """DEPENDENCY_TRACK_URL overrides: the mock, a loopback address or an ``.invalid`` host (SBOMs and the token
-    never leave the machine)."""
-    parts = urllib.parse.urlsplit(value)
-    host = (parts.hostname or "").lower()
-    if parts.scheme not in ("http", "https") or not (
-        host == DTRACK_SERVICE or host in LOOPBACK_HOSTS or host.startswith("127.") or host.endswith(".invalid")
-    ):
-        raise ValueError(
-            f"DEPENDENCY_TRACK_URL {value!r} must point to the mock ({DTRACK_INTERNAL_URL}), a loopback address or an "
-            ".invalid host"
-        )
-
-
 def check_env_overrides(env: Mapping[str, str]) -> dict[str, str]:
     """Validated copy of webapp environment overrides: WEBAPP_ENV_OVERRIDES keys, single-line string values, a
-    ``/``-path webhook endpoint, a contained Dependency-Track URL and dummy values (e2e-dummy...) for the
-    Dependency-Track token and the OAuth client (DUMMY_OVERRIDES), else ValueError."""
+    ``/``-path webhook endpoint and dummy values (e2e-dummy...) for the OAuth client (DUMMY_OVERRIDES), else
+    ValueError."""
     checked: dict[str, str] = {}
     for key, value in env.items():
         if key not in WEBAPP_ENV_OVERRIDES:
@@ -293,17 +249,10 @@ def check_env_overrides(env: Mapping[str, str]) -> dict[str, str]:
             raise ValueError(f"the override of {key} must be a single-line string, got {value!r}")
         if key == "GITHUB_WEBHOOK_ENDPOINT" and not _ENDPOINT_RE.match(value):
             raise ValueError(f"GITHUB_WEBHOOK_ENDPOINT {value!r} must be a path such as /github-webhook/receive")
-        if key == "DEPENDENCY_TRACK_URL":
-            _check_dtrack_url(value)
         if key in DUMMY_OVERRIDES and not _DUMMY_VALUE_RE.match(value):
             raise ValueError(f"{key} overrides must be dummies (e2e-dummy...)")
         checked[key] = value
     return checked
-
-
-def read_dtrack_mock() -> str:
-    """Source of resources/dtrack_mock.py (package data next to the compose file)."""
-    return (files("otterdog_acceptance") / "resources" / DTRACK_MOCK_RESOURCE).read_text(encoding="utf-8")
 
 
 def _readiness(api: WebappApi, org: str, after: datetime | None) -> str | None:
@@ -368,83 +317,8 @@ def wait_webapp_ready(
         raise WebappNotReadyError(f"{exc}{tail}") from exc
 
 
-class DtrackMock:
-    """Client of the Dependency-Track mock (resources/dtrack_mock.py) on its 127.0.0.1 port mapping."""
-
-    def __init__(self, base_url: str, *, timeout: float = 10.0, session: requests.Session | None = None) -> None:
-        """Bind the loopback base URL (RemoteEndpointError otherwise); requests session with trust_env False."""
-        require_loopback_url(base_url, what="Dependency-Track mock URL")
-        self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
-        self.session = local_session(session)
-        self.sleep: Callable[[float], None] = time.sleep  # injectable for tests
-        self.clock: Callable[[], float] = time.monotonic
-
-    def _call(self, method: str, path: str, *, json_body: Any = None) -> Any:
-        """One request to the mock; WebappApiError unless 200; returns the decoded JSON."""
-        url = f"{self.base_url}{path}"
-        response = self.session.request(method, url, json=json_body, timeout=self.timeout, allow_redirects=False)
-        if response.status_code != 200:
-            raise WebappApiError(method, url, response.status_code, response.text)
-        return response.json()
-
-    def health(self) -> bool:
-        """GET /health == 200 (connection errors count as unhealthy)."""
-        try:
-            self._call("GET", "/health")
-        except (requests.RequestException, WebappApiError, ValueError):
-            return False
-        return True
-
-    def recorded(self) -> list[dict[str, Any]]:
-        """Every request recorded by the mock (GET /requests, oldest first; BOM uploads carry the decoded ``bom``)."""
-        return list(self._call("GET", "/requests") or [])
-
-    def uploads(self) -> list[dict[str, Any]]:
-        """The recorded BOM uploads (PUT or POST /api/v1/bom)."""
-        return [entry for entry in self.recorded() if entry.get("path") == "/api/v1/bom"]
-
-    def clear(self) -> None:
-        """Forget the recorded requests."""
-        self._call("DELETE", "/requests")
-
-    def set_response(self, status: int = 200, body: str | None = None) -> dict[str, Any]:
-        """Answer later uploads with ``status`` (otterdog only accepts 200) and ``body`` (None: a token document)."""
-        return dict(self._call("POST", "/config", json_body={"status": status, "body": body}))
-
-    def config(self) -> dict[str, Any]:
-        """The configured upload answer ({status, body})."""
-        return dict(self._call("GET", "/config"))
-
-    def wait_uploads(
-        self,
-        count: int = 1,
-        *,
-        predicate: Callable[[dict[str, Any]], bool] | None = None,
-        timeout: float = 300,
-        interval: float = 5,
-    ) -> list[dict[str, Any]]:
-        """At least ``count`` uploads matching ``predicate`` (waiting.WaitTimeoutError otherwise)."""
-
-        def matching() -> list[dict[str, Any]]:
-            """The uploads accepted by the predicate."""
-            return [entry for entry in self.uploads() if predicate is None or predicate(entry)]
-
-        found: list[dict[str, Any]] = waiting.poll(
-            matching,
-            until=lambda entries: len(entries) >= count,
-            timeout=timeout,
-            interval=interval,
-            what=f"{count} BOM upload(s) at the Dependency-Track mock",
-            sleep=self.sleep,
-            clock=self.clock,
-        )
-        return found
-
-
 class WebappStack:
-    """docker compose project ``otterdog-e2e-<run_id>``: webapp + mongodb + redis (+ dtrack-mock) on a private
-    network."""
+    """docker compose project ``otterdog-e2e-<run_id>``: webapp + mongodb + redis on a private network."""
 
     def __init__(
         self,
@@ -471,15 +345,11 @@ class WebappStack:
         self.compose_file = self.run_dir / COMPOSE_RESOURCE
         self.env_file = self.run_dir / "compose.env"  # empty: overrides COMPOSE_ENV_FILES / a stray .env
         self.override_file = self.run_dir / OVERRIDE_FILE
-        self.dtrack_mock_file = self.run_dir / DTRACK_MOCK_RESOURCE
         self.secret_key = secrets.token_hex(32)
         self.init_at: datetime | None = None
         self.api = WebappApi(self.base_url)
         self._compose_used = False
         self._env_overrides: dict[str, str] = {}
-        self._dtrack = settings.dtrack_mock
-        self._dtrack_client: DtrackMock | None = None
-        self._profiles_used: set[str] = {DTRACK_PROFILE} if settings.dtrack_mock else set()
         REDACTOR.add(self.secret_key, settings.app.webhook_secret, settings.config_token, settings.app.private_key_pem)
 
     @property
@@ -507,11 +377,6 @@ class WebappStack:
         """The webapp environment overrides in effect (restart_webapp)."""
         return dict(self._env_overrides)
 
-    @property
-    def dtrack_enabled(self) -> bool:
-        """True when the Dependency-Track mock runs with the stack (profile ``dtrack``)."""
-        return self._dtrack
-
     # --- files and environment -----------------------------------------------------------------------------------
     def compose_environment(self) -> dict[str, str]:
         """The COMPOSE_VARIABLES values. CONTAINS SECRETS: only for procs.run extra_env, never log or write it."""
@@ -533,9 +398,6 @@ class WebappStack:
             "E2E_SYNC_CONTEXT": settings.sync_context,
             "E2E_ADMIN_TEAMS": settings.admin_team,
             "E2E_APPROVAL_TEAMS": f"^{settings.approval_team}$",
-            "E2E_DEPENDENCY_TRACK_URL": DTRACK_INTERNAL_URL if self._dtrack else NO_DTRACK_URL,
-            "E2E_DTRACK_MOCK_IMAGE": DTRACK_MOCK_IMAGE,
-            "E2E_DTRACK_MOCK_STATUS": str(settings.dtrack_status),
             # since eclipse-csi/otterdog#843 (v1.7.0) start-webapp passes --workers "${HYPERCORN_WORKERS}" (image
             # default 4), which wins over the workers of the mounted hypercorn-cfg.toml
             "E2E_HYPERCORN_WORKERS": str(settings.workers),
@@ -543,8 +405,8 @@ class WebappStack:
         }
 
     def write_files(self) -> None:
-        """Write the compose file, an empty env file, hypercorn-cfg.toml, the Dependency-Track mock script and the App
-        key (0644 for the container user, in a 0700 dir) to scratch."""
+        """Write the compose file, an empty env file, hypercorn-cfg.toml and the App key (0644 for the container user,
+        in a 0700 dir) to scratch."""
         for directory in (self.scratch, self.run_dir, self.secrets_dir):
             directory.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.chmod(directory, 0o700)
@@ -552,8 +414,6 @@ class WebappStack:
         self.env_file.write_text("", encoding="utf-8")
         self.hypercorn_file.write_text(self.render_hypercorn(), encoding="utf-8")
         self.hypercorn_file.chmod(0o644)  # read by the container user
-        self.dtrack_mock_file.write_text(read_dtrack_mock(), encoding="utf-8")
-        self.dtrack_mock_file.chmod(0o644)  # read by the mock's container user (nobody)
         self._write_override_file()
         fd = os.open(self.key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="ascii") as handle:
@@ -583,11 +443,9 @@ class WebappStack:
         environment = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)  # noqa: S701 - TOML
         return environment.from_string(read_resource(HYPERCORN_RESOURCE)).render(workers=self.settings.workers)
 
-    def compose_argv(self, *args: str, profiles: Sequence[str] | None = None) -> list[str]:
-        """``docker compose`` argv bound to this project: explicit project name, directory, env file, the active
-        profiles (default: the dtrack profile when enabled), the compose file and the override file when overrides are
-        in effect."""
-        active = sorted({DTRACK_PROFILE} if self._dtrack else set()) if profiles is None else list(profiles)
+    def compose_argv(self, *args: str) -> list[str]:
+        """``docker compose`` argv bound to this project: explicit project name, directory, env file, the compose file
+        and the override file when overrides are in effect."""
         argv = [
             "docker",
             "compose",
@@ -598,19 +456,15 @@ class WebappStack:
             "--env-file",
             str(self.env_file),
         ]
-        for profile in active:
-            argv += ["--profile", profile]
         argv += ["--file", str(self.compose_file)]
         if self._env_overrides:
             argv += ["--file", str(self.override_file)]
         return [*argv, *args]
 
-    def _compose(
-        self, *args: str, timeout: float, profiles: Sequence[str] | None = None
-    ) -> procs.CompletedProcess[str]:
+    def _compose(self, *args: str, timeout: float) -> procs.CompletedProcess[str]:
         """Run ``docker compose <args>`` with the compose variables in its environment (docker needs HOME)."""
         return procs.run(
-            self.compose_argv(*args, profiles=profiles),
+            self.compose_argv(*args),
             cwd=self.run_dir,
             extra_env=self.compose_environment(),
             timeout=timeout,
@@ -632,7 +486,6 @@ class WebappStack:
         """Render hypercorn.toml and the key file into scratch, ``compose up -d --wait``; SECRET_KEY/secret redacted."""
         self.write_files()
         self._compose_used = True
-        self._dtrack_client = None  # a new mock container gets a new port
         atexit.register(self._atexit_down)
         try:
             result = self._compose(
@@ -656,13 +509,9 @@ class WebappStack:
 
     # --- single services (fail-fast cases) ------------------------------------------------------------------------
     def _service(self, service: str) -> str:
-        """``service`` when it is a service of the stack (ValueError otherwise; dtrack-mock needs the profile)."""
+        """``service`` when it is a service of the stack (ValueError otherwise)."""
         if service not in SERVICES:
             raise ValueError(f"unknown compose service {service!r}, expected one of {SERVICES}")
-        if service == DTRACK_SERVICE and not self._dtrack:
-            raise ValueError(
-                "the Dependency-Track mock is not enabled (WebappSettings.dtrack_mock, enable_dtrack_mock)"
-            )
         if not self._compose_used:
             raise WebappStackError(f"the stack {self.project_name} is not up")
         return service
@@ -794,35 +643,6 @@ class WebappStack:
         )
         waiting.wait_until(self.health, timeout=HEALTH_TIMEOUT, interval=1.0, what="webapp /internal/health")
 
-    # --- Dependency-Track mock ------------------------------------------------------------------------------------
-    def enable_dtrack_mock(self, *, status: int = 200, timeout: float = SERVICE_TIMEOUT) -> DtrackMock:
-        """Start the mock (profile ``dtrack``) and recreate the webapp with DEPENDENCY_TRACK_URL pointing to it, unless
-        the stack already runs it; returns its client, set to answer uploads with ``status``."""
-        if not self._dtrack:
-            if not self._compose_used:
-                raise WebappStackError(f"the stack {self.project_name} is not up")
-            self._dtrack = True
-            self._profiles_used.add(DTRACK_PROFILE)
-            try:
-                self._recreate((DTRACK_SERVICE, "webapp"), timeout=timeout, what="starting the Dependency-Track mock")
-            except BaseException:
-                self._dtrack = False
-                raise
-        client = self.dtrack()
-        client.set_response(status)
-        return client
-
-    def dtrack(self) -> DtrackMock:
-        """Client of the running mock (its 127.0.0.1 port from ``docker compose port``)."""
-        if not self._dtrack:
-            raise WebappStackError("the Dependency-Track mock is not enabled (WebappSettings.dtrack_mock)")
-        if self._dtrack_client is None:
-            result = self._compose_checked(
-                "port", DTRACK_SERVICE, str(DTRACK_CONTAINER_PORT), timeout=60, what="reading the mock's port"
-            )
-            self._dtrack_client = DtrackMock(f"http://{parse_published_address(result.stdout)}")
-        return self._dtrack_client
-
     def init(self) -> None:
         """GET /internal/init; raise with the webapp log tail unless 200."""
         self.init_at = datetime.now(UTC)
@@ -875,8 +695,7 @@ class WebappStack:
             _logger.warning("could not save webapp logs: %s", REDACTOR(str(exc)))
 
     def down(self) -> None:
-        """``docker compose down -v --remove-orphans`` (every profile ever enabled) and remove the key file
-        (idempotent)."""
+        """``docker compose down -v --remove-orphans`` and remove the key file (idempotent)."""
         try:
             if self._compose_used:
                 result = self._compose(
@@ -886,13 +705,11 @@ class WebappStack:
                     "--timeout",
                     "10",
                     timeout=COMPOSE_DOWN_TIMEOUT,
-                    profiles=sorted(self._profiles_used),
                 )
                 if result.returncode != 0:
                     _logger.warning("docker compose down failed: %s", REDACTOR(result.stderr)[-2000:])
                 else:
                     self._compose_used = False
-                    self._dtrack_client = None
         except (OSError, procs.TimeoutExpired) as exc:  # keep the atexit retry; never mask the caller's error
             _logger.warning("docker compose down failed: %s", REDACTOR(f"{type(exc).__name__}: {exc}"))
         finally:
@@ -925,17 +742,6 @@ class WebappStack:
 def _override_variable(key: str) -> str:
     """Compose variable carrying the value of the webapp environment override ``key``: ``E2E_ENV_<key>``."""
     return f"{OVERRIDE_VARIABLE_PREFIX}{key}"
-
-
-def parse_published_address(output: str) -> str:
-    """``127.0.0.1:<port>`` from ``docker compose port`` output (WebappStackError for other addresses)."""
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    if not lines:
-        raise WebappStackError("docker compose port printed nothing")
-    host, _, port = lines[-1].rpartition(":")
-    if host not in ("127.0.0.1", "localhost") or not port.isdigit():
-        raise WebappStackError(f"the Dependency-Track mock is not published on 127.0.0.1: {lines[-1]!r}")
-    return f"127.0.0.1:{int(port)}"
 
 
 class ExternalWebapp:

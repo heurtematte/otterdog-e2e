@@ -2,10 +2,8 @@
 
 WebappFacet builds the deployment (a compose WebappStack for the relay transport, else an ExternalWebapp), starts it in
 the SPEC 15 order, reloads and stops it, commits its otterdog.json, and creates the config repo flow, the delivery
-relay and the webapp cases (begin_webapp_case / end_webapp_case). ``extras["dtrack_mock"]`` (set by the plugin when a
-selected item uses the ``dtrack_mock`` fixture) starts the compose stack with the Dependency-Track mock; dtrack_mock()
-returns its client (enabling it on a running stack when needed); blueprint_helper() wires a blueprints.BlueprintHelper
-to a webapp case.
+relay and the webapp cases (begin_webapp_case / end_webapp_case); blueprint_helper() wires a
+blueprints.BlueprintHelper to a webapp case.
 """
 
 from __future__ import annotations
@@ -29,7 +27,7 @@ if TYPE_CHECKING:
     from otterdog_acceptance.otterdog.runner import OtterdogCli
     from otterdog_acceptance.sut.template import TemplateRef
     from otterdog_acceptance.webapp.api import WebappApi
-    from otterdog_acceptance.webapp.stack import DtrackMock, ExternalWebapp, WebappStack
+    from otterdog_acceptance.webapp.stack import ExternalWebapp, WebappStack
     from otterdog_acceptance.webhooks.relay import DeliveryRelay
 
     Deployment = WebappStack | ExternalWebapp
@@ -99,7 +97,6 @@ class WebappFacet(SutFacet):
             approval_team=target.approval_team,
             workers=spec.workers,
             port=spec.port,
-            dtrack_mock=bool(self.extras.get("dtrack_mock")),
         )
         return WebappStack(
             settings,
@@ -309,18 +306,6 @@ class WebappFacet(SutFacet):
         """Baseline-only config + guarded ``apply -d -r e2e-<run>-*`` with the trusted reset CLI."""
         reset_cli.workspace.write_org_config(baseline.text())
         baseline.guarded_apply(reset_cli, repo_filter=self.run_ctx.repo_filter(), delete=True)
-
-    def dtrack_mock(self, deployment: Deployment) -> DtrackMock:
-        """Client of the Dependency-Track mock of a compose stack, started (with the webapp recreated to use it) when
-        the stack runs without it; ContextError for an external webapp (its DEPENDENCY_TRACK_URL is not ours)."""
-        from otterdog_acceptance.webapp.stack import WebappStackError
-
-        if not _is_stack(deployment):
-            raise ContextError("the Dependency-Track mock needs the compose webapp stack (webapp transport relay)")
-        try:
-            return deployment.dtrack() if deployment.dtrack_enabled else deployment.enable_dtrack_mock()
-        except WebappStackError as exc:
-            raise ContextError(f"Dependency-Track mock unavailable: {describe_error(exc)}") from exc
 
     def blueprint_helper(self, case: WebappCase, *, relay: DeliveryRelay | None = None) -> BlueprintHelper:
         """BlueprintHelper of a webapp case: org config repo of the run, the configs repo, the admin Mutator, the

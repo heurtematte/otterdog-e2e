@@ -14,17 +14,7 @@ import yaml
 
 from otterdog_acceptance import RESOURCE_NAMES, read_resource, resource
 from otterdog_acceptance.otterdog.render import CACHE_LIMIT_OVERRIDES, FRAGMENT_KEYS, ConfigFragments
-from otterdog_acceptance.webapp.stack import (
-    COMPOSE_REQUIRED_VARIABLES,
-    COMPOSE_VARIABLES,
-    DTRACK_CONTAINER_PORT,
-    DTRACK_INTERNAL_URL,
-    DTRACK_MOCK_RESOURCE,
-    DTRACK_PROFILE,
-    DTRACK_SERVICE,
-    SERVICES,
-    read_dtrack_mock,
-)
+from otterdog_acceptance.webapp.stack import COMPOSE_REQUIRED_VARIABLES, COMPOSE_VARIABLES, SERVICES
 
 PROFILE = {
     "plan": "free",
@@ -206,15 +196,14 @@ WEBAPP_ENV = {
 
 
 def test_compose_services_and_exposure(compose: dict[str, Any]) -> None:
-    """webapp, mongodb, redis (+ the dtrack-mock of profile dtrack); only the webapp and the mock (dummy data) are
-    published, on 127.0.0.1 (SEC-13)."""
+    """webapp, mongodb, redis; only the webapp is published, on 127.0.0.1 (SEC-13)."""
     services = compose["services"]
-    assert set(services) == {"webapp", "mongodb", "redis", "dtrack-mock"} == set(SERVICES)
+    assert set(services) == {"webapp", "mongodb", "redis"} == set(SERVICES)
     assert services["webapp"]["ports"] == ["127.0.0.1:${E2E_WEBAPP_PORT:-5000}:5000"]
     assert "ports" not in services["mongodb"] and "ports" not in services["redis"]
     assert all(service.get("restart") == "no" for service in services.values())
     assert not any("env_file" in service for service in services.values())
-    assert [name for name, service in services.items() if "profiles" in service] == ["dtrack-mock"]
+    assert not any("profiles" in service for service in services.values())
     assert services["mongodb"]["image"] == "mongo:7.0.45"
     assert services["redis"]["image"] == "valkey/valkey:9.1.0-alpine3.23"
     assert services["mongodb"]["tmpfs"] == ["/data/db"]
@@ -236,7 +225,8 @@ def test_compose_webapp_environment(compose: dict[str, Any]) -> None:
     assert env["GITHUB_APP_PRIVATE_KEY"] == "/run/secrets/github_app_key"
     assert env["GITHUB_WEBHOOK_ENDPOINT"] == "/github-webhook/receive"
     assert env["OTTERDOG_CONFIG_PATH"] == "otterdog.json"
-    assert env["DEPENDENCY_TRACK_URL"] == "${E2E_DEPENDENCY_TRACK_URL:-http://127.0.0.1:9}"  # nothing listens there
+    # dummies the webapps before otterdog#944 (v1.9.0) need to boot: nothing listens there, the token is no secret
+    assert env["DEPENDENCY_TRACK_URL"] == "http://127.0.0.1:9" and env["DEPENDENCY_TRACK_TOKEN"] == "e2e-dummy-token"
     assert env["PROJECTS_BASE_URL"] == "https://otterdog-e2e.invalid/projects/"
     assert env["BLUEPRINT_CHECK_INTERVAL"] == "0" and env["PULL_REQUEST_STATISTICS_CACHE_TTL"] == "0"
     assert all(isinstance(value, str) for value in env.values())
@@ -261,52 +251,6 @@ def test_compose_variables_match_stack_contract() -> None:
     assert {name for name, _ in references} == set(COMPOSE_VARIABLES)
     assert {name for name, kind in references if kind == ":?"} == set(COMPOSE_REQUIRED_VARIABLES)
     assert all(kind for _, kind in references), "every variable needs a default or an error message"
-
-
-def test_compose_dtrack_mock_service(compose: dict[str, Any]) -> None:
-    """The Dependency-Track mock: profile dtrack, python:3.12-alpine running the mounted mock script read-only as
-    nobody on a read-only root, no capabilities, published on a random 127.0.0.1 port, healthy on /health."""
-    mock = compose["services"][DTRACK_SERVICE]
-    assert mock["profiles"] == [DTRACK_PROFILE]
-    assert mock["image"] == "${E2E_DTRACK_MOCK_IMAGE:-python:3.12-alpine}" and mock["pull_policy"] == "missing"
-    assert mock["command"] == ["python", "/mock/dtrack_mock.py"]
-    (volume,) = mock["volumes"]
-    assert volume == {
-        "type": "bind",
-        "source": f"./{DTRACK_MOCK_RESOURCE}",
-        "target": "/mock/dtrack_mock.py",
-        "read_only": True,
-    }
-    assert mock["ports"] == [{"target": DTRACK_CONTAINER_PORT, "host_ip": "127.0.0.1"}]
-    assert mock["user"] == "65534:65534" and mock["read_only"] is True and mock["cap_drop"] == ["ALL"]
-    assert mock["security_opt"] == ["no-new-privileges:true"]
-    assert "/health" in " ".join(mock["healthcheck"]["test"])
-    assert mock["environment"]["DTRACK_MOCK_PORT"] == str(DTRACK_CONTAINER_PORT)
-    assert mock["environment"]["DTRACK_MOCK_STATUS"] == "${E2E_DTRACK_MOCK_STATUS:-200}"
-    assert f"http://{DTRACK_SERVICE}:{DTRACK_CONTAINER_PORT}" == DTRACK_INTERNAL_URL
-    assert "dtrack-mock" not in compose["services"]["webapp"].get("depends_on", {})  # optional: never a dependency
-
-
-def test_dtrack_mock_resource_is_package_data() -> None:
-    """resources/dtrack_mock.py ships with the package (pyproject includes resources/*) and runs on the stdlib only."""
-    source = read_dtrack_mock()
-    assert (files("otterdog_acceptance") / "resources" / DTRACK_MOCK_RESOURCE).is_file()
-    imports = {line.split()[1].split(".")[0] for line in source.splitlines() if line.startswith(("import ", "from "))}
-    assert imports <= {
-        "__future__",
-        "base64",
-        "binascii",
-        "json",
-        "logging",
-        "os",
-        "signal",
-        "threading",
-        "uuid",
-        "datetime",
-        "http",
-        "typing",
-        "urllib",
-    }, imports
 
 
 # --- hypercorn -----------------------------------------------------------------------------------------------------

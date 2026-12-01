@@ -10,18 +10,16 @@ utils.py, internal/routes.py, webhook/__init__.py):
   config repository, where a global id wins over an org id. Remediation branches are ``otterdog/blueprint/<id>``, PR
   titles ``chore(otterdog): ...`` (PR_TITLES); a PR closed unmerged dismisses the blueprint for its repository (also
   found again on GitHub after a database loss), a merged one sets it to ``recheck``;
-* policy YAML: ``type`` (macos_large_runners | dependency_track_upload), ``name``, ``description`` and ``config``
-  (required). Global ``policies/*.yml`` (one per type), org ``otterdog/policies/*.yml`` merged over the global one
-  (``Policy.merge``: name/description/path from the org file, macos ``allowed`` and dependency-track
-  ``workflow_filter`` from the org config, ``artifact_name`` stays global);
+* policy YAML: ``type`` (macos_large_runners; dependency_track_upload before otterdog#944, v1.9.0), ``name``,
+  ``description`` and ``config`` (required). Global ``policies/*.yml`` (one per type), org ``otterdog/policies/*.yml``
+  merged over the global one (``Policy.merge``: name/description/path from the org file, macos ``allowed`` from the
+  org config);
 * /internal/init reloads the global definitions and schedules FetchBlueprintsTask / FetchPoliciesTask per active
   installation; a push to the config repository's default branch touching ``otterdog/blueprints`` or
   ``otterdog/policies`` schedules them too; /internal/check[/<limit>] evaluates the blueprints whose last check is
   older than BLUEPRINT_CHECK_INTERVAL (0 in the e2e stack);
 * the macos_large_runners policy cancels queued jobs whose labels start with ``macos`` and end with ``large`` unless
-  allowed (counters on /admin/policies); dependency_track_upload uploads the ``artifact_name`` artifact (bom.json +
-  metadata.json) of successful runs whose referenced workflows match ``workflow_filter`` (re.search) to
-  DEPENDENCY_TRACK_URL (the compose dtrack mock).
+  allowed (counters on /admin/policies).
 
 Safety: definitions are files named ``e2e-<run>-<slug>.yml`` in those four directories only, blueprint ids carry the
 run id (so do their remediation branches), workflows ``.github/workflows/e2e-<run>-<slug>.yml`` go to this run's
@@ -81,7 +79,7 @@ DEFINITION_DIRS: Mapping[tuple[str, str], str] = {
     (POLICY, ORG): "otterdog/policies",
 }
 BLUEPRINT_TYPES = ("required_file", "pin_workflow", "append_configuration", "scorecard_integration")
-POLICY_TYPES = ("macos_large_runners", "dependency_track_upload")
+POLICY_TYPES = ("macos_large_runners",)  # dependency_track_upload: removed by otterdog#944 (v1.9.0)
 BLUEPRINT_STATUSES = ("not_checked", "success", "failure", "remediation_prepared", "dismissed", "recheck")
 PR_TITLES: Mapping[str, str] = {  # otterdog/webapp/tasks/blueprints/*.py
     "required_file": "chore(otterdog): adding / updating file(s) due to blueprint `{id}`",
@@ -102,7 +100,6 @@ WORKFLOW_DIR = ".github/workflows"
 DEFINITION_SUFFIX = ".yml"
 # action pins of this repository's own workflows (.github/workflows/*.yml)
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"  # v7.0.1
-UPLOAD_ARTIFACT_ACTION = "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"  # v7.0.1
 SCORECARD_ACTION = "ossf/scorecard-action@2d1146689b8cda280b9bc96326124645441f03bc"  # v2.4.4
 LARGE_RUNNER_LABEL = "macos-latest-large"
 ACTIVE_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "requested", "pending", "action_required"})
@@ -289,20 +286,6 @@ class PolicyDefinition:
         """macos_large_runners: queued jobs on ``macos*large`` runners are cancelled unless ``allowed``."""
         return cls("macos_large_runners", {"allowed": bool(allowed)}, name, description)
 
-    @classmethod
-    def dependency_track_upload(
-        cls, *, artifact_name: str, workflow_filter: str, name: str | None = None, description: str | None = None
-    ) -> PolicyDefinition:
-        """dependency_track_upload: the ``artifact_name`` artifact of successful runs referencing a workflow matching
-        ``workflow_filter`` (re.search) is uploaded to Dependency-Track."""
-        re.compile(workflow_filter)
-        return cls(
-            "dependency_track_upload",
-            {"artifact_name": artifact_name, "workflow_filter": workflow_filter},
-            name,
-            description,
-        )
-
 
 # --- workflow files ------------------------------------------------------------------------------------------------
 def runner_labels(content: str) -> list[str]:
@@ -334,77 +317,6 @@ jobs:
     steps:
       - run: echo "otterdog-acceptance {run_id} - this job is cancelled by the policy or the harness"
 """
-
-
-def reusable_workflow_ref(org: str, repo: str, path: str, *, ref: str = "main") -> str:
-    """``<org>/<repo>/<path>@<ref>``: how a run calls (and GitHub records in referenced_workflows) a reusable
-    workflow."""
-    return f"{org}/{repo}/{path}@{ref}"
-
-
-def sbom_store_workflow(run_id: str, *, artifact_name: str) -> str:
-    """A reusable workflow (on: workflow_call) storing bom.json + metadata.json as the artifact ``artifact_name``
-    (what the dependency_track_upload policy downloads); inputs project-name, project-version, parent-project."""
-    return f"""# otterdog-acceptance {run_id}: reusable workflow storing SBOM data (dependency_track_upload policy)
-name: e2e-{run_id}-store-sbom
-on:
-  workflow_call:
-    inputs:
-      project-name: {{type: string, required: true}}
-      project-version: {{type: string, required: true}}
-      parent-project: {{type: string, required: false, default: "00000000-0000-0000-0000-000000000000"}}
-permissions: {{}}
-jobs:
-  store:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: write the SBOM data
-        env:
-          PROJECT_NAME: ${{{{ inputs.project-name }}}}
-          PROJECT_VERSION: ${{{{ inputs.project-version }}}}
-          PARENT_PROJECT: ${{{{ inputs.parent-project }}}}
-        run: |
-          mkdir -p e2e-sbom
-          python3 - <<'PY'
-          import json, os
-          bom = {{"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "components": []}}
-          meta = {{"projectName": os.environ["PROJECT_NAME"], "projectVersion": os.environ["PROJECT_VERSION"],
-                  "parentProject": os.environ["PARENT_PROJECT"]}}
-          json.dump(bom, open("e2e-sbom/bom.json", "w"))
-          json.dump(meta, open("e2e-sbom/metadata.json", "w"))
-          PY
-      - uses: {UPLOAD_ARTIFACT_ACTION}
-        with:
-          name: {artifact_name}
-          path: e2e-sbom/
-          retention-days: 1
-"""
-
-
-def sbom_caller_workflow(
-    run_id: str, *, store_workflow: str, project_name: str, project_version: str = "1.0.0", parent_project: str = ""
-) -> str:
-    """A workflow_dispatch workflow calling the reusable ``store_workflow`` (``<org>/<repo>/<path>@<ref>``): its
-    completed run references it (workflow_run.referenced_workflows)."""
-    parent = f"\n      parent-project: {parent_project}" if parent_project else ""
-    return f"""# otterdog-acceptance {run_id}: calls the reusable SBOM workflow (dependency_track_upload policy)
-name: e2e-{run_id}-sbom
-on:
-  workflow_dispatch: {{}}
-permissions: {{}}
-jobs:
-  sbom:
-    uses: {store_workflow}
-    with:
-      project-name: {project_name}
-      project-version: {project_version}{parent}
-"""
-
-
-def sbom_workflow_filter(store_path: str) -> str:
-    """workflow_filter matching the reusable workflow ``store_path`` (re.search on referenced_workflows[].path)."""
-    return re.escape(store_path)
 
 
 def unpinned_workflow(run_id: str, *, uses: str = "actions/checkout@v4") -> str:
@@ -456,16 +368,6 @@ class WorkflowDispatch:
     workflow: str  # file name
     after: datetime  # just before the dispatch
     run_id: int | None = None
-
-
-@dataclass(frozen=True)
-class SbomWorkflows:
-    """The two workflow files of the dependency_track_upload case."""
-
-    caller: str  # .github/workflows/e2e-<run>-<slug>.yml (dispatch this one)
-    store: str  # .github/workflows/e2e-<run>-<slug>-store.yml (reusable)
-    workflow_filter: str  # matches the store workflow in referenced_workflows
-    artifact_name: str
 
 
 # --- the helper ----------------------------------------------------------------------------------------------------
@@ -914,24 +816,6 @@ class BlueprintHelper:
     ) -> str:
         """add_workflow of large_runner_workflow (macos_large_runners policy cases)."""
         return self.add_workflow(repo, slug, large_runner_workflow(self.run_ctx.run_id, label=label))
-
-    def add_sbom_workflows(
-        self, repo: str, *, artifact_name: str, slug: str = "sbom", project_name: str | None = None
-    ) -> SbomWorkflows:
-        """The reusable SBOM workflow and its caller in ``repo`` (dependency_track_upload policy cases)."""
-        self._own_repo(repo)
-        store = self.workflow_path(f"{slug}-store")
-        self.add_workflow(repo, f"{slug}-store", sbom_store_workflow(self.run_ctx.run_id, artifact_name=artifact_name))
-        caller = self.add_workflow(
-            repo,
-            slug,
-            sbom_caller_workflow(
-                self.run_ctx.run_id,
-                store_workflow=reusable_workflow_ref(self.org, repo, store, ref=self._branch(repo)),
-                project_name=project_name or self.run_ctx.name(slug),
-            ),
-        )
-        return SbomWorkflows(caller, store, sbom_workflow_filter(store), artifact_name)
 
     def dispatch(
         self,

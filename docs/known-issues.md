@@ -170,7 +170,7 @@ shortened to the relevant lines.
 | KB-088 | making a repository private with `allow_forking: false`: 422, the repository stays public | suspected | provider | steps of `cli.environment.private`, `cli.neg.private-ruleset`, `cli.repo.visibility`, `enterprise.env-reviewers-private`, `enterprise.private-bpr`, `enterprise.ruleset-merge-queue-private` |
 | KB-089 | merge queue method the repository disables: validates, then 422 at apply | suspected | model | - |
 | KB-090 | immutable releases policy: GitHub's 204 fails the apply | suspected | provider | step of `cli.org.immutable-releases` |
-| KB-091 | new repository naming a code security configuration: the attachment wait fails, settings not applied | suspected | provider | step of `cli.code-security.configuration` |
+| KB-091 | new repository naming a code security configuration: the attachment wait fails, settings not applied | fixed (1.9.0) | provider | step of `cli.code-security.configuration` |
 | KB-092 | display name never managed on an organization that has none | suspected | provider | step of `cli.org.profile` |
 | KB-093 | organization workflow permissions relaxed to write: repositories need a second apply | suspected | model | step of `cli.repo.org-coerced` |
 | KB-094 | web apply of `default_branch_name` reports done, GitHub keeps the old name | suspected | web UI | `webui.kb.default-branch-name` |
@@ -1627,7 +1627,7 @@ Status: **fixed** (1.9.0) · Upstream: https://github.com/eclipse-csi/otterdog/p
 Evidence: `otterdog/operations/delete_file.py:85-104`, `otterdog/providers/github/rest/content_client.py:145-149`.
 
 Fixed by #961 ("fix(cli): report failures of delete-file and dispatch-workflow", squash 97bce29, 2026-11-19, after
-v1.8.0, unreleased: 1.9.0): a refused deletion now prints 'failed' and 'failure deleting file' with exit 1 (the
+v1.8.0, released in 1.9.0): a refused deletion now prints 'failed' and 'failure deleting file' with exit 1 (the
 RuntimeError of the content client is caught before any read of the result). The scenario passed on main (XPASS, nightly
 45395404229, automation shard) and still fails as expected on 1.8.0.
 
@@ -1669,7 +1669,7 @@ Status: **fixed** (1.9.0) · Upstream: https://github.com/eclipse-csi/otterdog/p
 Evidence: `otterdog/operations/delete_file.py:96-99`, `otterdog/providers/github/rest/content_client.py:130-139`.
 
 Fixed by #961 ("fix(cli): report failures of delete-file and dispatch-workflow", squash 97bce29, 2026-11-19, after
-v1.8.0, unreleased: 1.9.0): the content client returns False only for a 404, and delete-file prints 'not found, nothing
+v1.8.0, released in 1.9.0): the content client returns False only for a 404, and delete-file prints 'not found, nothing
 to delete' instead of 'succeeded'. The scenario passed on main (XPASS, nightly 45395404229, automation shard) and still
 fails as expected on 1.8.0.
 
@@ -1705,7 +1705,7 @@ Status: **fixed** (1.9.0) · Upstream: https://github.com/eclipse-csi/otterdog/p
 Evidence: `otterdog/operations/dispatch_workflow.py:61-69`, `otterdog/providers/github/rest/repo_client.py:1361-1366`.
 
 Fixed by #961 ("fix(cli): report failures of delete-file and dispatch-workflow", squash 97bce29, 2026-11-19, after
-v1.8.0, unreleased: 1.9.0): the repository client raises with the status and body of a refused dispatch, and
+v1.8.0, released in 1.9.0): the repository client raises with the status and body of a refused dispatch, and
 dispatch-workflow prints 'failed to dispatch workflow' and exits 1. The scenario passed on main (XPASS, nightly
 45395404229, automation shard) and still fails as expected on 1.8.0.
 
@@ -2775,7 +2775,7 @@ Status: **fixed** (1.9.0) · Upstream: https://github.com/eclipse-csi/otterdog/p
 
 Evidence: `otterdog/models/__init__.py:965-970` (main 44f2b7b, the base of #947).
 
-Fixed by #947 (squash 639eaea, after v1.8.0, unreleased: 1.9.0), which changed `ModelObject.to_jsonnet` while adding
+Fixed by #947 (squash 639eaea, after v1.8.0, released in 1.9.0), which changed `ModelObject.to_jsonnet` while adding
 the Actions policies: the canonical form of a keyed object is its patch against the template's default object, which
 otterdog evaluates with the key `'default'` (`newBranchProtectionRule('default')`, `otterdog/jsonnet.py`). A key equal
 to the default's is no patch entry, and `to_jsonnet` popped it with `patch.pop(self.get_key())`: a branch protection
@@ -2988,11 +2988,22 @@ policy back to `none`, and converges on its next pass.
 
 ### KB-091 — a new repository naming a code security configuration fails before its settings are applied
 
-Status: **suspected** · Upstream: none · Scenarios: step `attach-new-repository` of `cli.code-security.configuration`
+Status: **fixed** (1.9.0) · Upstream: https://github.com/eclipse-csi/otterdog/pull/972 · Scenarios: step
+`attach-new-repository` of `cli.code-security.configuration`
 
 Evidence: `otterdog/providers/github/rest/repo_client.py:330-341`,
 `otterdog/providers/github/rest/repo_client.py:353-360`
 (v1.8.0, unchanged on main 7f4235b).
+
+Fixed by #972 ("fix(rest): wait for pending code security attachments and retry on 409", squash f342018, released in
+1.9.0): the wait reads a 204 as "not attached yet" and keeps polling within its 10 tries, and an attachment that GitHub
+refuses with 409 "Another enablement event is in progress" is sent again once per second, up to 30 times. The second
+cause was not seen by the battery: after a failed wait, the attachment of the NEXT repository of the same apply reached
+GitHub while the previous enablement was still running, so an apply attaching several repositories attached about
+half of them (seen on an Eclipse organization with 7 repositories). `cli.code-security.configuration` attaches one new
+repository per apply; `regression.code-security-attach-several-repositories` (fixed_in 1.9.0) attaches three existing
+repositories, then creates two with the configuration, each time in one apply. The step `attach-new-repository` runs
+strictly on SUTs from 1.9.0 and stays an expected failure on older ones.
 
 After `POST /orgs/{org}/repos` otterdog attaches the configuration (`POST .../configurations/{id}/attach`) and then
 waits for the attachment, up to 10 tries of `GET /repos/{owner}/{repo}/code-security-configuration`. The loop raises

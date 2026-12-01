@@ -413,8 +413,9 @@ UNRELEASED_FIXES = {  # scenario -> first otterdog release with the change it as
     "cli.repo.actions.sha-pinning": "1.9.0",  # #946, main 44f2b7b after v1.8.0
     "cli.workflows.org-actions-policies": "1.9.0",  # #947, main 639eaea after v1.8.0
     "cli.workflows.repo-actions-policies": "1.9.0",  # #947
+    "regression.code-security-attach-several-repositories": "1.9.0",  # #972, f342018 in v1.9.0
 }
-LATEST_RELEASE = "1.8.0"  # release:latest (v1.8.0, 2026-11-10); its fixed_in scenarios run there, the 1.9.0 ones skip
+LATEST_RELEASE = "1.9.0"  # release:latest (v1.9.0, 2026-11-30): its fixed_in scenarios run there, every one of them
 LATER_RELEASE = "9.0.0"  # a release after every fixed_in: each scenario runs there
 
 

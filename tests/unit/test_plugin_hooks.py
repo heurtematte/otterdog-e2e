@@ -1530,7 +1530,7 @@ def test_collect_only_sessions_leave_no_artifacts(inner: Inner) -> None:
     assert (inner.artifacts / "run.json").is_file() and inner.summaries
 
 
-# --- webapp tier extras: identity mutators, compose-only fixtures, dtrack mock, blueprints ----------------------------
+# --- webapp tier extras: identity mutators, compose-only fixtures, blueprints -----------------------------------------
 def live_session(
     inner: Inner,
     *,
@@ -1607,7 +1607,7 @@ def test_stack(webapp_stack):
     ],
 )
 def test_compose_only_fixtures_are_gated(inner: Inner, transport: str, docker_ok: bool, reason: str) -> None:
-    """webapp_stack / webapp_env / dtrack_mock skip unless the webapp runs in the compose stack with docker."""
+    """webapp_stack / webapp_env skip unless the webapp runs in the compose stack with docker."""
     inner.pytester.makepyfile(test_compose=COMPOSE_ITEMS)
     live_session(inner, transport=transport, docker_ok=docker_ok)
     result = inner.run("-rs")
@@ -1665,65 +1665,6 @@ def test_webapp_stack_refuses_other_deployments(inner: Inner, wired: list[str]) 
     result = inner.run()
     result.assert_outcomes(errors=1)
     result.stdout.fnmatch_lines(["*webapp_stack needs the compose webapp stack*"])
-
-
-def test_dtrack_mock_fixture_resets_the_mock_and_requests_it_early(
-    inner: Inner, wired: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A selected item using dtrack_mock sets extras["dtrack_mock"] before the first item (the stack then starts with
-    the mock); the fixture empties the mock and makes it answer 200 before and after the test."""
-
-    class Client:
-        """DtrackMock stand-in."""
-
-        def clear(self) -> None:
-            """Record."""
-            wired.append("mock.clear")
-
-        def set_response(self, status: int = 200, body: str | None = None) -> None:
-            """Record."""
-            wired.append(f"mock.status:{status}")
-
-    monkeypatch.setattr(E2EContext, "dtrack_mock", lambda self, deployment: Client())
-    inner.pytester.makepyfile(
-        test_mock="""
-        import pytest
-        from otterdog_acceptance.context import get_context
-
-        @pytest.mark.live
-        def test_flag_is_set_before_the_first_item(request):
-            assert get_context(request.config).extras.get("dtrack_mock") is True
-
-        @pytest.mark.live
-        @pytest.mark.webapp
-        def test_mock(dtrack_mock):
-            dtrack_mock.set_response(500)
-        """
-    )
-    inner.run().assert_outcomes(passed=2)
-    assert [event for event in wired if event.startswith("mock.")] == [
-        "mock.clear",
-        "mock.status:200",
-        "mock.status:500",
-        "mock.status:200",
-        "mock.clear",
-    ]
-
-
-def test_no_dtrack_flag_without_dtrack_items(inner: Inner) -> None:
-    """Sessions without dtrack_mock items leave the stack as it is."""
-    inner.live()
-    inner.pytester.makepyfile(
-        test_plain="""
-        import pytest
-        from otterdog_acceptance.context import get_context
-
-        @pytest.mark.live
-        def test_flag(request):
-            assert "dtrack_mock" not in get_context(request.config).extras
-        """
-    )
-    inner.run().assert_outcomes(passed=1)
 
 
 def test_blueprints_fixture_sweeps_first_and_cleans_up_before_the_case(

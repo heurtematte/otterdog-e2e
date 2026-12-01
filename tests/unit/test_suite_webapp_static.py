@@ -458,7 +458,7 @@ def test_identity_detector_sees_identity_fixtures() -> None:
     assert identities_used(node.body[0]) == {"approver", "author"}
     reviews = ast.parse("def test_y():\n    flow.request_changes(pr)\n    flow.dismiss_review(pr, review)\n")
     assert identities_used(reviews.body[0]) == {"approver"}  # request_changes reviews as the approver by default
-    assert {"blueprints", "webapp_env", "webapp_stack", "dtrack_mock", "webapp_otterdog_json"} <= WEBAPP_FIXTURES
+    assert {"blueprints", "webapp_env", "webapp_stack", "webapp_otterdog_json"} <= WEBAPP_FIXTURES
 
 
 # --- conftest helpers ---------------------------------------------------------------------------------------------

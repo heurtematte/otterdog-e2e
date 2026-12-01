@@ -53,7 +53,7 @@ BLUEPRINT_FIELDS = {
     "append_configuration": {"condition", "content", "reviewers"},
     "scorecard_integration": {"repo_selector", "scorecard_action", "workflow_name", "workflow_content"},
 }
-POLICY_FIELDS = {"macos_large_runners": {"allowed"}, "dependency_track_upload": {"artifact_name", "workflow_filter"}}
+POLICY_FIELDS = {"macos_large_runners": {"allowed"}}
 
 
 class FakeTime:
@@ -166,19 +166,16 @@ def test_blueprint_definition_refusals() -> None:
 def test_policy_documents_match_otterdogs_models() -> None:
     """type/name/description/config (config is required by read_policy)."""
     macos = PolicyDefinition.macos_large_runners(allowed=False, name="mac")
-    dtrack = PolicyDefinition.dependency_track_upload(artifact_name="e2e-sbom", workflow_filter=r"store-sbom\.yml")
-    for definition in (macos, dtrack):
-        document = yaml.safe_load(definition.to_yaml())
-        assert document["type"] == definition.type and set(document["config"]) == POLICY_FIELDS[definition.type]
+    document = yaml.safe_load(macos.to_yaml())
+    assert document["type"] == macos.type and set(document["config"]) == POLICY_FIELDS[macos.type]
     assert yaml.safe_load(macos.to_yaml()) == {
         "type": "macos_large_runners",
         "name": "mac",
         "config": {"allowed": False},
     }
-    with pytest.raises(ValueError):
-        PolicyDefinition("nope")
-    with pytest.raises(re.error):
-        PolicyDefinition.dependency_track_upload(artifact_name="a", workflow_filter="(")
+    for removed in ("nope", "dependency_track_upload"):  # removed by otterdog#944 (v1.9.0)
+        with pytest.raises(ValueError):
+            PolicyDefinition(removed)
 
 
 # --- definition files ----------------------------------------------------------------------------------------------
@@ -476,41 +473,20 @@ def test_config_repo_remediations_merge_through_the_guarded_flow() -> None:
 
 # --- workflows -----------------------------------------------------------------------------------------------------
 def test_workflow_builders_are_valid_yaml() -> None:
-    """Every builder produces a workflow_dispatch / workflow_call workflow with pinned third-party actions."""
-    store_path = f".github/workflows/{RUN_CTX.prefix}-sbom-store.yml"
+    """Every builder produces a workflow_dispatch workflow with pinned third-party actions."""
     texts = {
         "large": bp.large_runner_workflow(RUN),
-        "store": bp.sbom_store_workflow(RUN, artifact_name="e2e-sbom"),
-        "caller": bp.sbom_caller_workflow(
-            RUN,
-            store_workflow=bp.reusable_workflow_ref(FAKE_ORG, REPO, store_path),
-            project_name="p",
-            parent_project="u",
-        ),
         "unpinned": bp.unpinned_workflow(RUN),
         "scorecard": bp.scorecard_workflow(RUN),
     }
     documents = {name: yaml.safe_load(text) for name, text in texts.items()}
     triggers = {name: document.get("on", document.get(True)) for name, document in documents.items()}
-    assert set(triggers["store"]) == {"workflow_call"} and all(
-        set(trigger) == {"workflow_dispatch"} for name, trigger in triggers.items() if name != "store"
-    )
+    assert all(set(trigger) == {"workflow_dispatch"} for trigger in triggers.values())
     assert documents["large"]["jobs"]["large"]["runs-on"] == "macos-latest-large"
     assert documents["large"]["jobs"]["large"]["timeout-minutes"] == 1
-    store_steps = documents["store"]["jobs"]["store"]["steps"]
-    assert store_steps[1]["uses"] == bp.UPLOAD_ARTIFACT_ACTION and store_steps[1]["with"]["name"] == "e2e-sbom"
-    assert (
-        "${{ inputs.project-name }}" in texts["store"]
-        and "bom.json" in texts["store"]
-        and "metadata.json" in texts["store"]
-    )
-    caller = documents["caller"]["jobs"]["sbom"]
-    assert caller["uses"] == f"{FAKE_ORG}/{REPO}/{store_path}@main" and caller["with"]["parent-project"] == "u"
     assert documents["unpinned"]["jobs"]["build"]["steps"][0]["uses"] == "actions/checkout@v4"
-    for action in (bp.CHECKOUT_ACTION, bp.SCORECARD_ACTION, bp.UPLOAD_ARTIFACT_ACTION):
+    for action in (bp.CHECKOUT_ACTION, bp.SCORECARD_ACTION):
         assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", action)
-    assert re.search(bp.sbom_workflow_filter(store_path), f"{FAKE_ORG}/{REPO}/{store_path}@refs/heads/main")
-    assert re.search(bp.sbom_workflow_filter(store_path), f"./{store_path}")
 
 
 @pytest.mark.parametrize(
@@ -552,17 +528,6 @@ def test_add_workflow_and_dispatch_guards() -> None:
     free = world(larger_runners=False)
     free.helper.add_large_runner_workflow(REPO)
     free.helper.dispatch(REPO, f"{RUN_CTX.prefix}-large-runner.yml")  # a file name works too; no runner on Free
-
-
-def test_add_sbom_workflows() -> None:
-    """The reusable store workflow and its caller; the filter matches the store workflow."""
-    w = world()
-    sbom = w.helper.add_sbom_workflows(REPO, artifact_name="e2e-sbom")
-    assert sbom.store == f".github/workflows/{RUN_CTX.prefix}-sbom-store.yml"
-    assert sbom.caller == f".github/workflows/{RUN_CTX.prefix}-sbom.yml" and sbom.artifact_name == "e2e-sbom"
-    files = {path: text for call in w.mutator.calls_to("commit_files") for path, text in call.args[2].items()}
-    assert f"uses: {FAKE_ORG}/{REPO}/{sbom.store}@main" in files[sbom.caller]
-    assert re.search(sbom.workflow_filter, f"{FAKE_ORG}/{REPO}/{sbom.store}@main")
 
 
 def run(run_id: int, created_at: str, status: str = "queued", conclusion: str | None = None) -> dict[str, Any]:
