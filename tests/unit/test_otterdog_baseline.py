@@ -512,6 +512,28 @@ def test_server_errors() -> None:
     assert server_errors([bare]) == ["503"]
 
 
+def test_server_errors_from_otterdogs_error_counters() -> None:
+    """A 5xx only otterdog's counters know (an empty 500 body prints no status, nightly 46727686508) is named with its
+    number of requests, summed over the results; a status the output already names is not repeated; 4xx never count."""
+    empty_body = parse_apply(sample("apply-failed-patch"))
+    empty_body.api_errors = {"rest:402": 3, "rest:500": 3, "graphql:502": 0}
+    assert server_errors([empty_body]) == ["500 (3 requests)"]
+    second = dataclasses.replace(empty_body, api_errors={"rest:500": 1, "web:503": 1})
+    assert server_errors([empty_body, second]) == ["500 (4 requests)", "503 (1 request)"]
+    printed = parse_apply(server_error_apply())
+    printed.api_errors = {"rest:502": 2}
+    assert server_errors([printed]) == ["502 on https://api.github.com/orgs/e2e-test-org/repos"]
+    assert server_errors([dataclasses.replace(empty_body, api_errors={"rest:404": 5})]) == []
+
+
+def test_combine_apply_results_sums_the_error_counters() -> None:
+    """The counters of the attempts are summed, so a reset or a retried apply keeps every 5xx."""
+    first = dataclasses.replace(parse_apply(sample("apply-executed")), api_errors={"rest:500": 1, "rest:404": 2})
+    second = dataclasses.replace(parse_apply(sample("apply-executed")), api_errors={"rest:500": 2})
+    assert combine_apply_results([first, second]).api_errors == {"rest:500": 3, "rest:404": 2}
+    assert combine_apply_results([]).api_errors == {}
+
+
 def test_reset_tags_a_baseline_repo_lost_to_a_github_5xx_as_infra(tmp_path: Path) -> None:
     """A baseline repo still missing after an apply GitHub answered 5xx: the SafetyError names the answer with
     INFRA_PREFIX, so results.jsonl, the report and the triage count it as infrastructure (nightly 45596269086)."""

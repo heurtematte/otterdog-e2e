@@ -342,7 +342,10 @@ class PlanResult:
 @dataclass
 class ApplyResult:
     """Parsed ``apply`` output (``Executed plan: A added, C changed, D deleted|live resources ignored[, S skipped].``);
-    ``skipped``: the changes a ``--delete-filter`` left out (None without the filter's summary or message)."""
+    ``skipped``: the changes a ``--delete-filter`` left out (None without the filter's summary or message);
+    ``api_errors``: otterdog's error counters of the command (``<api>:<status>``, api_usage.py), set by
+    CliResult.apply when otterdog wrote its statistics: a failed patch whose box prints no status (an empty 500 body)
+    is told from a product failure only there."""
 
     added: int | None
     changed: int | None
@@ -355,6 +358,7 @@ class ApplyResult:
     messages: list[Message]
     raw: str
     skipped: int | None = None
+    api_errors: dict[str, int] = field(default_factory=dict)
 
 
 def _level_counts(boxes: Iterable[_Box]) -> dict[str, int]:

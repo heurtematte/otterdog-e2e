@@ -13,6 +13,7 @@ import pytest
 
 from otterdog_acceptance.capabilities import from_plan
 from otterdog_acceptance.otterdog import output as od_output
+from otterdog_acceptance.otterdog.api_usage import ApiUsage
 from otterdog_acceptance.otterdog.output import ApplyResult, Message, PlanObject, PlanResult, ValidationResult
 from otterdog_acceptance.otterdog.render import ConfigFragments, RenderError
 from otterdog_acceptance.otterdog.runner import CliResult, DiffOptions
@@ -715,6 +716,36 @@ def test_cleanup_failures_are_reported(tmp_path: Path, baseline: FakeBaseline, m
     text = "id: c\ntitle: c\nsteps: [{fragments: {}, plan: {expect: noop}}]\n"
     with pytest.raises(ScenarioFailedError, match=match):
         r.engine.run(scenario(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    ("api_errors", "infra"),
+    [({"rest:500": 3, "rest:404": 2}, True), ({"rest:404": 2}, False), ({}, False)],
+)
+def test_cleanup_failed_by_a_github_5xx_is_infra(tmp_path: Path, api_errors: dict[str, int], infra: bool) -> None:
+    """Failed patches of a cleanup apply GitHub answered 5xx (otterdog's error counters) are an infrastructure
+    failure; nightly 46727686508: DELETE /repos/{owner}/{repo} answered 500 three times with an empty body, the next
+    apply removed the repository, and the scenario counted as a product failure."""
+    result = applied(failed=['REMOVE - repository[name="e2e-tpe3ls36-immutable"]'])
+    result.api_errors = api_errors
+    r = rig(baseline=FakeBaseline(result=result))
+    r.cli.queue("plan", canned("plan", NOOP))
+    text = "id: c\ntitle: c\nsteps: [{fragments: {}, plan: {expect: noop}}]\n"
+    with pytest.raises(ScenarioFailedError, match=r"cleanup: CleanupError: .*1 failed patch") as info:
+        r.engine.run(scenario(tmp_path, text))
+    assert info.value.outcome.infra is infra
+    assert ("[infra] GitHub answered 500 (3 requests) during the cleanup" in str(info.value)) is infra
+
+
+def test_apply_result_carries_otterdogs_error_counters() -> None:
+    """CliResult.apply copies the error counters of the command's statistics (none without them)."""
+    usage = ApiUsage({"DELETE /repos/{owner}/{repo}": 3}, {"rest:500": 3}, "failed")
+    output = "Executed plan: 0 added, 0 changed, 1 deleted.\n"
+    result = CliResult(["otterdog", "apply"], 1, output, "", 0.1, Path("/nonexistent"))
+    assert result.apply().api_errors == {}
+    result.api_usage = usage
+    assert result.apply().api_errors == {"rest:500": 3}
+    assert result.apply().api_errors is not usage.errors
 
 
 def test_infra_errors_are_marked(tmp_path: Path) -> None:

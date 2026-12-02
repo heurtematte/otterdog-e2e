@@ -55,6 +55,7 @@ from otterdog_acceptance.capabilities import plans_at_least
 from otterdog_acceptance.naming import new_run_context
 from otterdog_acceptance.otterdog import output as od_output
 from otterdog_acceptance.otterdog.api_usage import API_USAGE_SINCE, api_problems
+from otterdog_acceptance.otterdog.baseline import server_errors
 from otterdog_acceptance.otterdog.runner import DiffOptions
 from otterdog_acceptance.redact import REDACTOR
 from otterdog_acceptance.safety import SafetyError
@@ -1041,15 +1042,19 @@ class ScenarioEngine:
 
 
 def _check_cleanup(applied: ApplyResult | None, what: str) -> None:
-    """CleanupError when a cleanup apply failed patches or aborted on validation errors."""
+    """CleanupError when a cleanup apply failed patches or aborted on validation errors; failed patches of an apply
+    GitHub answered 5xx are an infrastructure failure (INFRA_PREFIX, baseline.server_errors: nightly 46727686508,
+    DELETE /repos/{owner}/{repo} answered 500 three times and the next apply removed the repository)."""
     if applied is None:
         return
     if applied.aborted_validation:
         raise CleanupError(f"{what}: aborted by validation errors")
     if applied.failed_patches:
-        raise CleanupError(
-            f"{what}: {len(applied.failed_patches)} failed patch(es): {_first_lines(applied.failed_patches)}"
-        )
+        message = f"{what}: {len(applied.failed_patches)} failed patch(es): {_first_lines(applied.failed_patches)}"
+        errors = server_errors([applied])
+        if errors:
+            message += f"; {INFRA_PREFIX} GitHub answered {', '.join(errors)} during the cleanup"
+        raise CleanupError(message)
 
 
 # --- differential ----------------------------------------------------------------------------------------------------

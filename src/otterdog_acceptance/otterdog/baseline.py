@@ -81,17 +81,29 @@ def settings_busy_field(result: ApplyResult) -> str | None:
 # the reset could not restore because of it is an infrastructure failure (nightly 45596269086: POST /orgs/{org}/repos
 # answered 502 twice during a GitHub incident, the run's config repo stayed missing and 22 items errored).
 SERVER_ERROR_RE = re.compile(r"(?:accessing '(?P<url>[^'\s]+)':\s*\()?status=(?P<status>5\d\d)\b")
+SERVER_STATUS_RE = re.compile(r"5\d\d")
 
 
 def server_errors(results: Sequence[ApplyResult]) -> list[str]:
-    """The GitHub 5xx answers in the outputs of ``results`` ('502 on <url>', or the status alone), without repeats."""
+    """The GitHub 5xx answers of ``results``, without repeats: the ones their outputs print ('502 on <url>', or the
+    status alone), then the 5xx statuses only otterdog's error counters (ApplyResult.api_errors) know, with their
+    number of requests ('500 (3 requests)'): a failed DELETE /repos/{owner}/{repo} prints an empty 500 body and no
+    status (nightly 46727686508). The counters name no endpoint: a 5xx otterdog retried with success counts too."""
     found: list[str] = []
+    counted: dict[str, int] = {}
     for result in results:
         for match in SERVER_ERROR_RE.finditer(result.raw):
             url = match.group("url")
             error = f"{match.group('status')} on {url}" if url else match.group("status")
             if error not in found:
                 found.append(error)
+        for key, count in result.api_errors.items():
+            status = key.rpartition(":")[2]
+            if SERVER_STATUS_RE.fullmatch(status) and count > 0:
+                counted[status] = counted.get(status, 0) + count
+    for status, count in counted.items():
+        if not any(error == status or error.startswith(f"{status} on ") for error in found):
+            found.append(f"{status} ({count} request{'s' if count > 1 else ''})")
     return found
 
 
@@ -106,10 +118,15 @@ def _total(values: Sequence[int | None]) -> int | None:
 
 
 def combine_apply_results(results: Sequence[ApplyResult]) -> ApplyResult:
-    """One ApplyResult for several applies: summed counts, first ignored/pending, concatenated failures and output."""
+    """One ApplyResult for several applies: summed counts and error counters, first ignored/pending, concatenated
+    failures and output."""
     if not results:
         return ApplyResult(0, 0, 0, 0, True, False, 0, [], [], "")
     first = results[0]
+    api_errors: dict[str, int] = {}
+    for result in results:
+        for key, count in result.api_errors.items():
+            api_errors[key] = api_errors.get(key, 0) + count
     return ApplyResult(
         added=_total([result.added for result in results]),
         changed=_total([result.changed for result in results]),
@@ -121,6 +138,7 @@ def combine_apply_results(results: Sequence[ApplyResult]) -> ApplyResult:
         failed_patches=[patch for result in results for patch in result.failed_patches],
         messages=[message for result in results for message in result.messages],
         raw="\n".join(result.raw for result in results),
+        api_errors=api_errors,
     )
 
 

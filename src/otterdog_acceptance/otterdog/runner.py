@@ -215,8 +215,11 @@ class CliResult:
         return parse_plan(self.output)
 
     def apply(self) -> ApplyResult:
-        """Parse the output as apply output."""
-        return parse_apply(self.output)
+        """Parse the output as apply output, with otterdog's error counters of the command (api_usage) when recorded."""
+        result = parse_apply(self.output)
+        if self.api_usage is not None:
+            result.api_errors = dict(self.api_usage.errors)
+        return result
 
     def validation(self) -> ValidationResult:
         """Parse the output as validate output."""
