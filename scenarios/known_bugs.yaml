@@ -1198,3 +1198,21 @@
   upstream: null
   fixed_in: null
   scenarios: []
+
+- id: KB-097
+  title: an apply attaching a code security configuration to several repositories fails some of them with 'code security configuration not attached to repo ... after 10s', because each attachment is waited for 10 checks one second apart while GitHub takes longer for the later attachments of the apply; a new repository then stops before its other settings are applied
+  status: suspected
+  evidence:
+    - otterdog/providers/github/rest/repo_client.py:37-39
+    - otterdog/providers/github/rest/repo_client.py:362-394
+    - otterdog/providers/github/rest/org_client.py:499-512
+    - otterdog/providers/github/rest/repo_client.py:345-348
+    - otterdog/models/repository.py:1726-1745
+    - "e2e: scenarios/cli/code-security/attach-several-repositories.yaml (steps attach-existing and create-attached
+      declare the bug for their apply phase; nightly 46727686508 on otterdog-e2e-org-level: v1.9.0 attached three
+      existing repositories in 12 checks, then waited 10 checks in vain for the second new repository, which the
+      cleanup plan still showed unattached; main 80736ac attached the first existing repository in 4 checks and
+      waited 10 checks in vain for each of the next two, which the cleanup plan showed attached; no 409, no 5xx)"
+  upstream: null
+  fixed_in: null
+  scenarios: []

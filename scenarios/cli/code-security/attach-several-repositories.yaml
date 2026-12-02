@@ -13,12 +13,17 @@ description: |
   Known-bad: v1.8.0 and every release since #892. cli.code-security.configuration attaches a single new repository per
   apply, which shows the 204 (KB-091) but never the 409.
   The journey attaches three existing repositories in one apply (Repository._attach_code_security_configuration),
-  then creates two repositories naming the configuration in one apply (the creation path attaches and waits the same
-  way), changes the configuration while the five repositories are attached (the PATCH waits until GitHub applied it
-  to them, org_client.py:458-497), and deletes it (apply -d: GitHub detaches the repositories, which keep a null
-  reference, null never detaches). Each step asserts its requests (apply.api), that the apply reports no attachment
-  error, the attachments (oracle) and the convergence of the next plan. The configuration keeps both GitHub Advanced
-  Security products disabled (valid on every plan) and enables Dependabot alerts.
+  changes the configuration while the three are attached (the PATCH waits until GitHub applied it to them,
+  org_client.py:458-497), then creates two repositories naming it in one apply (the creation path attaches and waits
+  the same way), and deletes it (apply -d: GitHub detaches the repositories, which keep a null reference, null never
+  detaches). Each step asserts its requests (apply.api), that the apply reports no attachment error, the attachments
+  (oracle) and the convergence of the next plan. The configuration keeps both GitHub Advanced Security products
+  disabled (valid on every plan) and enables Dependabot alerts.
+  Known bug KB-097 (nightly 46727686508, v1.9.0 and main): #972 still waits 10 checks one second apart for each
+  attachment, and the later attachments of an apply can take longer ("code security configuration not attached to
+  repo '<repo>' after 10s"); attach-existing and create-attached declare it for their apply phase. The change comes
+  before the creation so that a new repository the creation leaves unattached reaches only the delete step, which
+  ignores it, and the change step stays strict.
   Variants left out: an archived repository is unarchived before its attachment (its own PATCH, not the path of this
   fix); a private repository only adds the cost warning of a licensed configuration. The repositories are removed by
   the cleanup, like the one of cli.code-security.configuration.
@@ -71,6 +76,7 @@ steps:
         match: {description: "otterdog e2e: attached to several repositories", dependabot_alerts: enabled}
 
   - name: attach-existing
+    known_bug: {id: KB-097, phases: [apply]}  # the 10 s wait of the later attachments of the apply runs out
     fragments:
       extra: *config
       repositories: &existing
@@ -112,10 +118,50 @@ steps:
         match: {configuration: {name: "{{ p }}-csa"}}
         timeout: 120
 
-  - name: create-attached
+  - name: change-attached
     fragments:
-      extra: *config
-      repositories: &all
+      extra: &changed
+        - |-
+          code_security_configurations: [
+            orgs.newOrgCodeSecurityConfiguration('{{ p }}-csa') {
+              description: 'otterdog e2e: changed while attached',
+              dependabot_alerts: 'enabled',
+              dependabot_security_updates: 'enabled',
+            },
+          ]
+      repositories: *existing
+    plan:
+      expect: changes
+      contains:
+        - '~ org_code_security_configuration[name="{{ p }}-csa"]'
+        - '"disabled" -> "enabled"'
+      counts: {add: 0, change: 1, delete: 0}
+    apply:
+      not_contains: *no-attachment-error
+      api:
+        sent:
+          - 'PATCH /orgs/{org}/code-security/configurations/{id}'
+        not_sent:
+          - 'POST /orgs/{org}/code-security/configurations/{id}/attach'
+          - 'PUT /orgs/{org}/code-security/configurations/{id}/defaults'
+    state:
+      - kind: code_security_configuration
+        name: "{{ p }}-csa"
+        match: {description: "otterdog e2e: changed while attached", dependabot_security_updates: enabled}
+        timeout: 120
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-1"
+        match: {configuration: {name: "{{ p }}-csa"}}
+      - kind: repo_code_security_configuration
+        repo: "{{ p }}-csa-3"
+        match: {configuration: {name: "{{ p }}-csa"}}
+        timeout: 120  # KB-097: an attachment of attach-existing may complete after its failed wait
+
+  - name: create-attached
+    known_bug: {id: KB-097, phases: [apply]}  # the 10 s wait of the second new repository runs out
+    fragments:
+      extra: *changed
+      repositories:
         - "orgs.newRepo('{{ p }}-csa-1') { description: 'otterdog e2e: several attachments 1', code_security_configuration: '{{ p }}-csa' }"
         - "orgs.newRepo('{{ p }}-csa-2') { description: 'otterdog e2e: several attachments 2', code_security_configuration: '{{ p }}-csa' }"
         - "orgs.newRepo('{{ p }}-csa-3') { description: 'otterdog e2e: several attachments 3', code_security_configuration: '{{ p }}-csa' }"
@@ -143,44 +189,6 @@ steps:
         repo: "{{ p }}-csa-5"
         match: {configuration: {name: "{{ p }}-csa"}}
         timeout: 120
-
-  - name: change-attached
-    fragments:
-      extra:
-        - |-
-          code_security_configurations: [
-            orgs.newOrgCodeSecurityConfiguration('{{ p }}-csa') {
-              description: 'otterdog e2e: changed while attached',
-              dependabot_alerts: 'enabled',
-              dependabot_security_updates: 'enabled',
-            },
-          ]
-      repositories: *all
-    plan:
-      expect: changes
-      contains:
-        - '~ org_code_security_configuration[name="{{ p }}-csa"]'
-        - '"disabled" -> "enabled"'
-      counts: {add: 0, change: 1, delete: 0}
-    apply:
-      not_contains: *no-attachment-error
-      api:
-        sent:
-          - 'PATCH /orgs/{org}/code-security/configurations/{id}'
-        not_sent:
-          - 'POST /orgs/{org}/code-security/configurations/{id}/attach'
-          - 'PUT /orgs/{org}/code-security/configurations/{id}/defaults'
-    state:
-      - kind: code_security_configuration
-        name: "{{ p }}-csa"
-        match: {description: "otterdog e2e: changed while attached", dependabot_security_updates: enabled}
-        timeout: 120
-      - kind: repo_code_security_configuration
-        repo: "{{ p }}-csa-1"
-        match: {configuration: {name: "{{ p }}-csa"}}
-      - kind: repo_code_security_configuration
-        repo: "{{ p }}-csa-5"
-        match: {configuration: {name: "{{ p }}-csa"}}
 
   - name: delete
     fragments:

@@ -176,6 +176,7 @@ shortened to the relevant lines.
 | KB-094 | web apply of `default_branch_name` reports done, GitHub keeps the old name | suspected | web UI | `webui.kb.default-branch-name` |
 | KB-095 | code scanning default setup with `javascript-typescript` never converges | suspected | provider, model | step of `cli.repo.code-scanning-languages` |
 | KB-096 | org variable selection updated right after its PATCH: GitHub's PUT answers 404 one time in two | suspected | provider | step of `cli.org.variable` |
+| KB-097 | several code security attachments in one apply: the 10 s wait of the later ones runs out | suspected | provider | steps of `regression.code-security-attach-several-repositories` |
 
 ## Issues
 
@@ -3226,3 +3227,70 @@ first one preferred:
 Once otterdog ships a fix, the entry gets `status: fixed` and `fixed_in`. With the first change, the step `selected-two`
 also stops expecting `PUT /orgs/{org}/actions/variables/{name}/repositories` in its `apply.api` and expects the PATCH
 instead, from the fixed release on; the other two changes keep the requests the step expects.
+
+### KB-097 — several code security attachments in one apply: the 10 s wait of the later ones runs out
+
+Status: **suspected** · Upstream: none · Scenarios: steps `attach-existing` and `create-attached` of
+`regression.code-security-attach-several-repositories`
+
+Evidence: `otterdog/providers/github/rest/repo_client.py:37-39`, `otterdog/providers/github/rest/repo_client.py:362-394`,
+`otterdog/providers/github/rest/org_client.py:499-512`, `otterdog/providers/github/rest/repo_client.py:345-348`,
+`otterdog/models/repository.py:1726-1745` (otterdog v1.9.0 9053c11; the constants and the wait are the same on main
+80736ac), e2e: `scenarios/cli/code-security/attach-several-repositories.yaml`.
+
+#972 (v1.9.0, the fix of KB-091) made the wait of an attachment read GitHub's 204 as "not attached yet" and send an
+attachment refused with 409 again. Each repository is still attached and waited for on its own: the patches of an apply
+run one after another, `attach_code_security_configuration_by_name` sends `POST .../configurations/{id}/attach` for one
+repository, then `wait_for_code_security_configuration` reads `GET /repos/{owner}/{repo}/code-security-configuration`
+at most `_MAX_CODE_SECURITY_ATTACHMENT_CHECKS` (10) times, `_CODE_SECURITY_ATTACHMENT_CHECK_WAIT_SECONDS` (1 s) apart,
+and raises `code security configuration not attached to repo '<repo>' after 10s`. The first attachment of an apply
+completes in about 4 checks; the later ones can take more than 10 s, and the apply then reports a failed patch for
+each of them (exit 1 or 2) although GitHub accepted the attachment.
+
+On a new repository the wait runs between its creation and its other settings (`repo_client.py:345-348`): when it
+raises, `update_repo` is never called and the repository keeps GitHub's defaults until the next apply. On an existing
+repository the attachment comes first in the patch (`repository.py:1726-1745`), so its other changes are lost the same
+way.
+
+Nightly 46727686508 (2026-12-01, `otterdog-e2e-org-level`), first live run of the scenario, no 409 and no 5xx in either
+apply (`api-usage.json`):
+
+| SUT | Step | Checks of the wait | Result |
+| --- | --- | --- | --- |
+| v1.9.0 | `attach-existing` (3 repositories) | 12 | all attached, exit 0 |
+| v1.9.0 | `create-attached` (2 new repositories) | 4, then 10 | `csa-5` "not attached after 10s", exit 1; the cleanup plan shows it unattached |
+| main 80736ac | `attach-existing` (3 repositories) | 4, then 10 and 10 | `csa-2` and `csa-3` "not attached after 10s", exit 2; the cleanup plan, seconds later, shows them attached |
+
+The two steps declare the bug for their apply phase: an apply that attaches every repository in time is a pass of the
+step (a `KnownBugNotReproducedWarning`), not a fix. The scenario changes the configuration before it creates the new
+repositories, so a repository the creation leaves unattached reaches only the `delete` step, whose plan ignores it (a
+null reference never detaches).
+
+#### Reproduction (live)
+
+```console
+$ make one SCENARIO=regression.code-security-attach-several-repositories TARGET=org-level SUT=release:latest
+```
+
+Without the harness: create a configuration and three repositories in one apply, then name the configuration on the
+three repositories and apply again (or create two repositories naming it in one apply). The later repositories of
+such an apply can fail with `code security configuration not attached to repo '<repo>' after 10s`: in nightly
+46727686508 each SUT failed one of the two applies, not the same one.
+
+#### Proposed fix
+
+Not filed upstream yet. In `otterdog/providers/github/rest` (v1.9.0):
+
+1. **Wait longer, with a backoff.** The 10 checks one second apart give GitHub 10 s per repository; a budget of about
+   60 s with growing pauses (1, 2, 4, 8 s...) costs nothing when the attachment is fast and covers the later
+   attachments of an apply.
+2. **Attach once, wait once.** `attach_code_security_configuration` already takes a list of repository ids: the
+   repositories of an apply that name the same configuration could be attached with one `POST .../attach` and waited
+   for together (`GET /orgs/{org}/code-security/configurations/{id}/repositories?status=attaching`, the way
+   `wait_for_code_security_configuration_repositories` waits after a PATCH), instead of one enablement event per
+   repository.
+3. **Do not drop the other settings.** A new repository whose attachment is still pending could get its settings
+   (`update_repo`) anyway, and the pending attachment be reported as a warning, not a failed patch.
+
+Once otterdog ships a fix, the entry gets `status: fixed` and `fixed_in`, and the two steps stay strict from that
+release on.
